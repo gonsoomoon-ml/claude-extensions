@@ -160,7 +160,7 @@ python3 scripts/edit_demo.py voice lines.json --out voice/ [--readings readings.
 - The cache also needs the mp3 to exist. `voice` prints the `voice.json` it wrote on stdout.
 - A failed call stops the run, removes that line's file and leaves `voice.json` with the lines done so far.
 
-Write each line to be heard together with the frames it plays over: it says only what those frames show. Keep a line under about 14 s (the reel warns above that).
+Write each line to be heard together with the frames it plays over: it says only what those frames show. It tells them at more length than the caption (what changed, where to look, what it means) and does not read the caption aloud: the caption is the screen's summary, and a voice that repeats it says one thing twice ([script.md](script.md), section 3). Keep a line under about 14 s (the reel warns above that).
 
 ## 5. A narrated reel
 
@@ -188,6 +188,20 @@ End a clip whose last frame the reel will hold with a held caption (`"hold": tru
 - **Output.** `reel.mp4` as before and `reel.voice.json` beside it (it holds the absolute paths of the voice files; keep that in mind before sending the plan file to someone, the review page holds no paths): each segment's measured start, length and hold, each clip segment's `"window"` (the seconds of its clip it shows, from which `sheet` places each box), each voice's measured start and end, and `warnings`. Warnings do not stop the reel: a hold over 6 s, holds over 30 % of the reel, a voice over 14 s, a voice track that one gain brings only near the target (the level reached), and a voice track that has to be compressed. stdout is one line with the reel's length, the number of parts and voices and the seconds held.
 - **Refused before encoding:** a missing file, `start` or `end` outside the clip, two voices on one segment, a `voice_at` outside the segment, a picture without `seconds`, and `--copy` on a manifest with `voice` or `image` (`reel: --copy cannot carry voices or picture segments; leave it out`). A manifest with neither field runs exactly as before.
 
+### The voice as a subtitle file
+
+```
+python3 scripts/edit_demo.py subtitles reel.voice.json --lines lines.json --out reel.srt
+```
+
+writes the narration as a SubRip file, one cue a sentence, from the reel's plan and the lines file `voice` was given. The reel is not built again, so it works on a reel made earlier. It is the voice's own text for a viewer who cannot hear it, switched on in the player; it is not the caption and need not match it.
+
+- A voice's line is the one named like its file (`voice` writes line `<name>` to `<name>.mp3`); the plan's own name of a voice is its clip's. The text is the line as written, not as spoken after `--readings`.
+- A sentence ends at `.`, `?` or `!` followed by a space. Its time comes from the voice file's own pauses (0.35 s or more) when the file has as many stretches of speech as the line has sentences. Otherwise the time from the first sound to the last is shared by the sentences' letters, and such a cue's edge can lie about a second from the spoken one. The command prints how many voices were timed each way.
+- A line given as `{"audio": …}` and a voice with no line of its name are left out and named on stderr. A voice file that is gone stops the command, and nothing is written.
+- Cues do not overlap and are numbered in time order.
+- Not checked: how a video site draws the file over the burned-in captions. Both sit low in the frame.
+
 ## 6. The checks
 
 `check_demo.py` reads finished files and never changes them. Each command prints one JSON line.
@@ -202,7 +216,25 @@ End a clip whose last frame the reel will hold with a held caption (`"hold": tru
 
 A flag says "look at this row", not a failure: exit 0 whatever the flags. Exit 1 only when the script cannot be read or the clip step would refuse it (its own message). The script's stem must equal its clip's stem, and a script's `title`, `start` and `end` must be in the script, not only on `clip`'s command line: they set the boxes' times.
 
+**`python3 scripts/check_demo.py captions scripts/take.1.json --raw raw/take.webm --out captions/take.1.json`** measures what each caption lies on, on the raw take, where it is drawn and at the other position (`"other"`). `"cover"` is the per cent of the caption's box, border included, where two neighbouring pixels of a row differ by more than 40 luminance levels (letters, fine lines): the largest of three moments, the caption's start (the camera's stop, when it starts during a move), its middle and its last frame (the clip's last one for a held caption). `"change"` is the per cent of the box that changed since 0.5 s before the caption; a frame is compared with a frame of its own camera view only, and the value is `null` when the camera moves the whole time. Flags:
+
+- `covers` (`"cover"` of 1.0 or more): text under the caption;
+- `changing` (`"change"` of 5.0 or more): the caption sits on what happens while it shows;
+- `pointer`: the drawn pointer is under it (the point of the camlog's last press or hover);
+- `pressed`: an element pressed while it shows lies under it;
+- `both`: it is flagged `covers` or `changing`, and the other position would be too.
+
+Exit 0 whatever the flags, as for `boxes`. The look is the script's own: `"captions": "large"` is measured with its taller box. A look given only on the clip's command line (`--captions large`) is not known to this command.
+
+The clip step runs the same measure and prints one line for each flagged caption (`clip: caption 2 flagged: covers (bottom: text 7.2 %, change 0 %)`); it moves nothing. Without Pillow it prints `captions not measured` once and cuts the clip as before (the large look, which measures the text's width, stops and asks for Pillow).
+
+The baseline of `covers` comes from the sixty captions of a finished video, each looked at on its own take (2026-11-28): at 1.0 the lower position was flagged for all 33 captions seen to lie on a line of text or more, and for four seen clear on the one frame looked at, three of which changed while the caption showed. The baseline of `changing` has no such table behind it: it is the margin of the tests, where a band that stays still measures under 1 % and one that changes over 20 %.
+
+A rule that chose the position from these numbers was built and is not in the plugin. On those sixty captions it differed from the place given by eye for ten of the forty-one that had one, and for four of the five their author had moved by hand. The band that matters can hold little text and not change at all (a terminal's yes or no under a screen of history), or exactly as much as the other (two rows of a table against the line with a run's id). `"pos": "top"` in the script moves a caption.
+
 **`python3 scripts/check_demo.py sheet reel.mp4 --plan reel.voice.json --texts texts.json [--boxes boxes/*.json] --out review/`** writes `index.json`, one JPEG per voice and `review.html`: one file to send as it is. Per voice it shows the reel's frames at start + 0.5 s, the middle and end − 0.2 s, the caption, the narration, the flags and the times, and a play control with the reel's own sound for that voice's window. Each box of the voice's clip (from a boxes report of the same name) whose time that voice's segment shows comes with the reel's frame at the middle of the box's time (of the part the segment shows), an enlarged crop of the box from that frame, what it points at and that time (`box 2: <what> · 2.00 s`): the plan's `"window"` turns the box's time in the clip into reel time. A box whose time a row's segment does not show is left out of that row, so a clip used twice shows a box on each row whose window holds part of the box's time (a box that spans both windows is on both rows); a box on no row is named on stderr (`sheet: box 1 of take.1 (beat 1, 1.40-2.40 s of the clip) lies in no voiced segment's window: it is on no row`). This also happens to a box in a later segment of a narrated group that is cut from the same clip and has no voice of its own: the page does not show it, and the voice plays over it. A plan written before reels recorded the windows still gives a page: every box of a clip on each of its rows, cropped from the voice's middle frame, with one line on stderr that says so; build the reel again to see the boxes at their own times. The page has no script and its only links are the in-page ones from its top list of rows and flagged rows; a flagged row has a red edge. `texts.json` is `{"<name>": {"caption": "…", "say": "…", "what": ["…"], "sources": ["…"]}}`, every field optional (one text in `what` or `sources` is one phrase; `what[i]` goes with the i-th box of the clip's boxes report, the box's number on the page). **The key is the `name` of a voice in the plan file** (`reel.voice.json`), which is the stem of the segment's clip or picture file (`take.1`, `card-intro`), not the name of the line in `lines.json`: copy the keys from the plan. Two voiced segments cut from one clip share a key and so share their texts. A texts key or a boxes report that matches no voice and a voice with no entry are named on stderr, one line each (`sheet: texts key 'intro' matches no voice of the plan (voices: card-intro, take.1)`); the page is still written and the exit code stays 0, with those rows empty. A boxes report whose `box`, `rect`, `clip`, `std`, `redness`, `change` or `flags` is missing or not what `boxes` writes stops the page with one line.
+
+A clip's row is also flagged `reads_caption` when its narration says its caption nearly word for word: 0.8 or more of the caption's letter pairs (two letters at a time, spaces, punctuation and case left out) occur in the narration. A caption that is mostly not Hangul is compared four letters at a time, because two Latin letters in a row are shared by chance. A card's row is not flagged: its voice says the card. Of the sixty narrated captions of a finished video two were flagged (the median pair shared 0.51).
 
 ## 7. What the checks cannot see, and other limits
 
@@ -210,7 +242,11 @@ Each limit stands where its subject is described; this is the list in one place.
 
 - **They cannot hear.** They find where sound is and how loud, not whether a word is pronounced well. A person listens with the review page.
 - A sound placed inside a voice's own pause is joined into that voice by the audit and passes.
-- The box-under-caption check assumes a one-line caption and compares the vertical range only.
+- The box-under-caption check compares the vertical range only (for the caption's own number of lines, since 1.7.0).
+- The band a caption is given in these checks is a little taller than the box ffmpeg draws (a line is taken as 1.3 times the letter size and is drawn at about 0.95): text just under a caption counts as under it, and with the large look a two-line box ends 18 px above the normal caption's drawn lower edge, 31 px above the band's (measured with the Nanum bold font).
+- One caption that cannot be read (no frame at its moments) is left out of the report and named on stderr; the others are measured.
+- `captions` reads pixels and the camlog. It cannot know which text matters, a pause of the page is not a change, and before 1.4.0 a camlog held no rectangles: on such a take only the two pixel numbers come out.
+- A subtitle cue timed by the share of its letters, not by a pause, can start or end about a second off.
 - With a plan written before reels recorded the segments' windows, `sheet` puts every box of a clip on each of its rows, cropped from the voice's middle frame whatever the box's time (it says so on stderr).
 - Two voiced segments cut from one clip share their texts entry.
 - A box that shows in a later segment of a narrated group, cut from the same clip and without a voice of its own, is on no row of the page, though the voice plays over it; `sheet` names it on stderr.
@@ -221,6 +257,8 @@ Each limit stands where its subject is described; this is the list in one place.
 - A reel whose voice is one quiet line among loud ones keeps that line quiet: one gain lifts the whole track (when the track has to be compressed, the levels shift instead).
 
 ## What was and was not tried
+
+Captions and the subtitle file (2026-11-28). Run: the tests of `tests/test_captions.py` and `tests/test_subtitles.py` on synthetic takes and voices; and the material of a finished narrated video of 24 takes, read only. `captions` on its 67 silent scripts: 60 captions, 36 flagged (`covers` 36, `changing` 11, `both` 30). One of its stages cut again with the large look: nine clips, seven captions, five in one line and two in two, looked at in full size and at 390 px wide (the look was 54 px in a first sample, where all seven took two lines, and was made smaller after that sample was seen). `subtitles` from the plan of its narrated reel, without building the reel again: 151 cues for the 151 sentences of 70 voices, 59 voices timed by their pauses and 11 by the share of their letters; ffprobe reads the file; all 126 cues timed by pauses lie inside one stretch of the reel's own speech, and 10 of the 25 timed by share span a pause. `sheet` on that reel: 2 of its 59 clip rows flagged `reads_caption` (before cards were left out: 7 rows, 5 of them cards). Not run: the subtitle file on a video site; a published video with the large look; `pointer` and `pressed` on a real take (the takes at hand were recorded before the pointer existed).
 
 Frame text and `brief` (2026-11-28). Run: the frame text of a test page at `1920x1080` and `--layout 1280x720` (text inside and outside the zoom, a list cut by `overflow`, hidden elements, a text and a password field, terminal rows split into spans, a reload, a storyboard that throws); `brief` on synthetic takes in its three modes; and `brief --script` on 24 real takes with their 78 caption scripts, against the narrated reel made from them. On those takes a line over its budget and a frame held for that line went together for 57 of 60 lines (the other three were within 2 characters of the budget), the budget was on the safe side by a median 0.7 s, and the two rows where the reel had stopped a moving screen were `"live": true`, with six more. Not run: frame text on those real takes (they were recorded before the recorder kept it), a page with an `iframe` or a shadow root, and no video has been made with these rows yet.
 

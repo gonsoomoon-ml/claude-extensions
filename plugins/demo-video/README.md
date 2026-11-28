@@ -73,19 +73,34 @@ python3 $S/scripts/edit_demo.py reel reel.json --out reel.mp4
 
 | 단계 | 도구 | 산출물 |
 |---|---|---|
-| 대본 | `references/script.md` 순서로 직접 작성 | 인트로 카드(전달하는 메시지, 간지 카드가 있으면 3초 제목만), 챕터와 간지 카드, 챕터별 자막(그 기능이 사용자에게 무엇을 해 주는지, 합니다체 45자 이내), 정리 카드(take home messages) |
+| 대본 | `references/script.md` 순서로 직접 작성 | 인트로 카드(전달하는 메시지, 간지 카드가 있으면 3초 제목만), 챕터와 간지 카드, 챕터별 자막(그 화면의 간결한 요약, 합니다체 45자 이내), 정리 카드(take home messages) |
 | 녹화 | `node scripts/record_demo.mjs --url … --storyboard storyboard.mjs` | `raw/<stem>.webm` + `raw/<stem>.camlog.json` + `raw/<stem>.frametext.txt`(샷마다 프레임에 보인 글). 기본 1920x1080, 한 화면에 다 들어오는 UI는 `--layout 1280x720`으로 1.5배 확대 녹화. 누르는 곳(`rec.tap`)에는 움직이는 포인터와 누름 표시가 찍히고, 실제 마우스로 누릅니다. `--no-pointer`는 예전처럼 포인터 없이 찍습니다 |
 | 작성용 표 | `python3 scripts/check_demo.py brief raw/<stem>.webm --out brief/<stem>/` | `brief.json`과 스틸. 샷마다(자막 스크립트를 `--script`로 주면 자막마다) 프레임의 글, 길이, 내레이션 글자 수 기준, 화면이 아직 움직이는지를 한 줄로 담습니다. 자막과 내레이션은 이 표를 보고 씁니다 |
-| 클립 | `python3 scripts/edit_demo.py clip raw/<stem>.webm --script scripts/<stem>.json` | `clips/<stem>.mp4` 1080p30, 타이틀 카드와 자막(흰 굵은 글씨 + 파란 상자 한 가지), 기본 1.25배속, 대기 구간은 `speed: 4` |
+| 클립 | `python3 scripts/edit_demo.py clip raw/<stem>.webm --script scripts/<stem>.json` | `clips/<stem>.mp4` 1080p30, 타이틀 카드와 자막(흰 굵은 글씨 + 파란 상자 한 가지), 기본 1.25배속, 대기 구간은 `speed: 4`. 스크립트에 `"captions": "large"`를 쓰면 폰에서 읽히는 큰 자막(44px, 두 줄까지). 글이나 포인터를 가리는 자막은 자를 때 한 줄씩 알려 줍니다 |
 | 카드 | `python3 scripts/make_cards.py cards.json --out clips` | 인트로, 간지, 정리 카드 mp4와 PNG 미리보기 |
 | 릴 | `python3 scripts/edit_demo.py reel reel.json --out reel.mp4` | 인트로 카드, 챕터, 정리 카드 순서의 한 영상. 이어 붙인 뒤 한 번 더 재인코딩한 단일 스트림(High 4.1, 3 Mbit/s 상한) 파일 하나 |
 | 음성 | `python3 scripts/edit_demo.py voice lines.json --out voice/` | 줄마다 mp3 하나(Amazon Polly)와 `voice.json`. 바뀌지 않은 줄은 다시 합성하지 않습니다 |
 | 내레이션 릴 | 같은 `reel` 명령, 매니페스트 구간에 `voice`, `voice_at`, `group`, 그림 구간(`image`, `seconds`) | 목소리가 끝날 때까지 구간의 마지막 장면을 붙들어 두고, -16 LUFS로 맞춘 음성 트랙 하나(true peak 상한 때문에 한 번의 이득으로 못 미치면 1.5 LU 안까지)와 `reel.voice.json`(잰 시각) |
-| 검사 | `python3 scripts/check_demo.py` 의 `audit`, `boxes`, `sheet` | 소리와 계획 비교(`audit`), 상자 아래 화면 측정(`boxes`), 목소리마다 한 줄씩 담고 소리까지 넣은 `review.html` 한 파일(`sheet`) |
+| 검사 | `python3 scripts/check_demo.py` 의 `audit`, `boxes`, `sheet` | 소리와 계획 비교(`audit`), 상자 아래 화면 측정(`boxes`), 목소리마다 한 줄씩 담고 소리까지 넣은 `review.html` 한 파일(`sheet`). 음성이 자막을 거의 그대로 읽는 줄은 `reads_caption`으로 표시합니다 |
+| 자막 검사 | `python3 scripts/check_demo.py captions scripts/<stem>.json --raw raw/<stem>.webm --out captions/<stem>.json` | 자막마다 그 상자 밑에 글이 얼마나 있는지, 화면이 바뀌는지, 포인터나 누른 요소가 있는지를 지금 자리와 반대쪽 자리에서 잽니다. 자막을 옮기지는 않습니다 |
+| 음성 자막 파일 | `python3 scripts/edit_demo.py subtitles reel.voice.json --lines lines.json --out reel.srt` | 내레이션을 문장마다 한 칸으로 담은 `.srt`. 릴을 다시 만들지 않고 릴의 계획 파일에서 냅니다 |
 
 카메라는 브라우저 안에서 `body`에 CSS `transform`을 걸어 움직입니다. 녹화된 영상을 나중에 잘라 확대하면 흐려지지만, 페이지 안에서 확대하면 글자가 그 크기로 다시 그려져 2배까지 선명합니다. `--layout 1280x720`도 같은 이유로 `html { zoom }`을 씁니다.
 
 직접 찍은 화면 녹화(.mov)도 같은 `clip`/`reel` 명령으로 자막을 넣습니다. 이때 자막의 `at`은 원본의 초 단위 시각입니다.
+
+## 자막, 음성, 자막 파일의 역할
+
+세 가지 글은 맡은 일이 다르고, 같은 말을 할 필요가 없습니다.
+
+| 글 | 누가 받나 | 맡는 일 |
+|---|---|---|
+| 자막(화면에 박힌 글) | 모두. 소리를 켠 사람도 끈 사람도 | 그 화면의 간결한 요약 |
+| 음성 | 소리를 켠 사람 | 같은 화면을 더 길게 풀어 말합니다. 자막을 읽어 주지 않습니다 |
+| 음성 자막 파일(`.srt`) | 못 듣는 사람, 다른 언어로 보는 사람 | 음성을 글로 옮긴 것. 보는 사람이 켭니다 |
+
+- 자막의 자리는 아래가 기본이고 스크립트의 `"pos": "top"`으로 올립니다. 도구는 무엇을 가리는지 알려 줄 뿐 자막을 옮기지 않습니다. 자리를 골라 주는 규칙을 만들어 완성된 영상의 자막 60개에 견줘 봤는데, 사람이 정한 자리와 너무 자주 어긋나 넣지 않았습니다.
+- 큰 자막(`"captions": "large"`)은 상자가 커져 화면을 더 덮습니다. 영상 한 벌은 같은 모습으로 자릅니다.
 
 ## 강조 상자, 붙든 자막, 내레이션
 
@@ -162,3 +177,4 @@ hi-space 의 [hi-aws-skills](https://github.com/hi-space/hi-aws-skills) `plugins
 - 1.4.0 (2026-11-24): 강조 상자, 붙든 자막, 내레이션 릴, 검사(`check_demo.py`)를 넣었습니다.
 - 1.5.0 (2026-11-28): 녹화가 프레임의 글을 남기고, 그 글과 스틸로 자막과 내레이션을 쓰는 표(`brief`)를 넣었습니다.
 - 1.6.0 (2026-11-28): 누르는 것이 보이게 포인터와 누름 표시를 넣고, 실제 마우스로 누르게 했습니다.
+- 1.7.0 (2026-11-28): 자막, 음성, 자막 파일의 역할을 정하고, 자막이 가리는 것을 재는 검사와 큰 자막, 음성의 자막 파일을 넣었습니다.

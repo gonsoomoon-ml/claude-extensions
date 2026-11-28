@@ -3,6 +3,7 @@
 
   python3 check_demo.py audit reel.mp4 [--plan reel.voice.json] [--tolerance 0.25] [--loudness -16] --out audit.json
   python3 check_demo.py boxes scripts/take.1.json --raw raw/take.webm --out boxes/take.1.json
+  python3 check_demo.py captions scripts/take.1.json --raw raw/take.webm --out captions/take.1.json
   python3 check_demo.py sheet reel.mp4 --plan reel.voice.json --texts texts.json [--boxes boxes/*.json] --out review/
   python3 check_demo.py brief raw/take.webm --out brief/take/ [--script scripts/take.1.json ...] [--speed 1.25]
                         [--voices voice/voice.json] [--rate 7.6] [--every 5]
@@ -25,6 +26,16 @@ boxes  Each highlight box of a clip script, measured on the raw take, never on t
        two frames. change: the mean absolute difference (0-255) inside the box between the two frames. Flags: crosses
        (std > 28: the border runs over text or a picture), low_contrast (redness > 0.6), moved (change > 12: the
        screen under the box changed). A flag says "look at this row", not a failure: exit 0 whatever the flags.
+captions  Each caption of a clip script, measured on the raw take (1.7.0): its box with the border, where it is drawn
+       and at the other position ("other"), at three moments of its time (its start, or the camera's stop when it
+       starts during a move; the middle; its last frame, the clip's last one for a held caption). cover: per cent of the
+       box with a step of more than 40 luminance levels between neighbouring pixels of a row (letters, fine lines), the
+       largest of the three. change: per cent of the box that changed by more than 40 levels since 0.5 s before the
+       caption (since the camera's stop, when it starts during a move); null when the camera moves the whole time.
+       Flags: covers (cover >= captions.COVER_LINE), changing (change >= captions.CHANGE_LINE), pointer (the drawn
+       pointer lies under the box: the "point" of the camlog's last tap or hover), pressed (an element pressed while
+       the caption shows lies under it), both (covers or changing, and the other position would be too). Exit 0
+       whatever the flags; 1 when the script cannot be read or the clip step would refuse it.
 sheet  One row per voice of the plan: the finished reel's frames at the voice's start + 0.5 s, its middle and its
        end - 0.2 s; each box (from --boxes reports, matched to a voice by the clip's name) whose time the voice's segment
        shows, with the reel's frame at the middle of that time, an enlarged crop of the box from it and the time (a box
@@ -38,6 +49,10 @@ sheet  One row per voice of the plan: the finished reel's frames at the voice's 
        <out>/index.json, one JPEG per row and <out>/review.html: one file with every picture and each voice's sound
        inside it, to send as it is. Its top lists every row and the flagged rows as links to the rows (in-page links
        only); a flagged row's card has a red edge.
+       A clip's row is also flagged reads_caption when its narration says its caption nearly word for word (1.7.0): 0.8
+       or more of the caption's letter pairs occur in the narration (four letters at a time for a caption that is mostly
+       not Hangul, case aside; a card's row is not flagged: its voice says the card). The
+       caption is the screen's summary and the voice explains it; a voice that reads the caption aloud says one thing twice.
 brief  What a take shows, for writing its captions and its narration from what was recorded: <out>/brief.json and
        stills (JPEG, the take's frames at 1920x1080). One row per view (a camlog shot to the next one), or with --script
        one row per caption, or for a recording without a camlog one row every --every seconds. A row holds its seconds
@@ -68,13 +83,11 @@ from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont, ImageStat
 
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import captions  # noqa: E402  what lies under a caption
 import edit_demo  # noqa: E402  the clip step's own rules (box times and delays, the border's look): one rule in one place
 from edit_demo import FPS, H, HIGHLIGHT, HIGHLIGHT_THICK, W  # noqa: E402
+from edit_demo import EDGE_PAD, MIN_SOUND, SPEECH_MIN_SILENCE, SPEECH_NOISE_DB, _last_line, speech_intervals  # noqa: E402,F401  (1.7.0: the detector lives with `subtitles`)
 
-SPEECH_NOISE_DB = -35.0      # silencedetect: quieter than this is silence
-SPEECH_MIN_SILENCE = 0.35    # s; a shorter pause stays inside one voice
-MIN_SOUND = 0.05             # s; a shorter burst is left out (rounding at the file's edges, a click)
-EDGE_PAD = 1.0               # s (at least) of silence put before and after the decoded sound, so its two ends are found too
 OWN_SOUND_RANGE_DB = 33.0    # a voice file's sound is what lies within this many dB of its own peak (the reel's -35 dB
                              # is about this far below the peak of the voice track once the reel has lifted it)
 FILE_LENGTH_TOLERANCE = 0.05  # s a voice file may differ from the length the plan records before it counts as changed
@@ -92,10 +105,6 @@ CROP_MARGIN = 24             # frame px of screen kept around a box in its crop
 CROP_ZOOM = 4                # a crop is enlarged at most this much
 JPEG_QUALITY = 70
 VOICE_SOUND = ["-ac", "1", "-ar", "24000", "-b:a", "48k"]   # a voice on the page: mono, the speech service's own rate
-
-
-def _last_line(text: str) -> str:
-    return (text.strip().splitlines() or ["no output"])[-1]
 
 
 def _read_json(path: Path, what: str):
@@ -141,39 +150,6 @@ def read_frametext(path: Path) -> list[dict]:
 
 
 # ---------------------------------------------------------------- audit: speech, lengths, loudness
-
-def speech_intervals(path: Path, noise_db: float = SPEECH_NOISE_DB,
-                     min_silence: float = SPEECH_MIN_SILENCE) -> list[tuple[float, float]]:
-    """Where a file's sound is louder than `noise_db`, as (start, end) seconds: what lies between silences of at least
-    `min_silence` s (ffmpeg silencedetect on the first audio stream). Silence (EDGE_PAD s, or longer than `min_silence`)
-    is put before and after the decoded sound, so a silence at either end of the file counts however short (a first voice 0.3 s into a reel starts
-    at 0.3), and the sound ends where it stops, not at the file's stated length (an mp3 states more than it decodes).
-    Bursts under MIN_SOUND s are left out."""
-    if edit_demo.stream_seconds(path, "a") is None:
-        raise SystemExit(f"cannot read an audio stream in {path}")
-    edge = max(EDGE_PAD, min_silence + 0.1)   # long enough for the last sound to be followed by a silence that is seen
-    pad = f"adelay=delays={edge * 1000:g}:all=1,apad=pad_dur={edge:g}"
-    done = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0",
-                           "-af", f"{pad},silencedetect=n={noise_db:g}dB:d={min_silence:g}", "-f", "null", "-"],
-                          capture_output=True, text=True)
-    if done.returncode != 0:
-        raise SystemExit(f"cannot read the sound of {path}: {_last_line(done.stderr)}")
-    silences, opened = [], None
-    for kind, value in re.findall(r"silence_(start|end): (-?[\d.]+)", done.stderr):
-        if kind == "start":
-            opened = float(value) - edge
-        else:
-            silences.append((-edge if opened is None else opened, float(value) - edge))
-            opened = None
-    if opened is not None:   # ffmpeg 4.4 closes the last silence at the end of what it reads; an open one runs on
-        silences.append((opened, math.inf))
-    sound, at = [], 0.0
-    for a, b in silences:
-        if a - at >= MIN_SOUND:
-            sound.append((round(at, 3), round(a, 3)))
-        at = max(at, b)
-    return sound
-
 
 def _label(k: int, voice: dict) -> str:
     return voice.get("label") or f"voice {k} ({voice['name']})"
@@ -417,17 +393,8 @@ def region_change(a, b, rect: tuple[int, int, int, int]) -> float:
     return sum(ImageStat.Stat(ImageChops.difference(a.convert("RGB").crop(box), b.convert("RGB").crop(box))).mean) / 3
 
 
-def _frame(video: Path, t: float, vf: str | None = None) -> Image.Image:
-    done = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, t):.3f}", "-i", str(video), "-frames:v", "1",
-                           *(["-vf", vf] if vf else []), "-f", "image2pipe", "-c:v", "ppm", "-"], capture_output=True)
-    if done.returncode != 0 or not done.stdout:
-        raise SystemExit(f"cannot read a frame of {video} at {t:.2f} s: {_last_line(done.stderr.decode(errors='replace'))}")
-    return Image.open(io.BytesIO(done.stdout)).convert("RGB")
-
-
-def take_frame(raw: Path, t: float) -> Image.Image:
-    """The raw take's frame at `t` s, scaled to the clip's frame as the clip step scales it (lanczos, then 4:2:0)."""
-    return _frame(raw, t, f"scale={W}:{H}:flags=lanczos,format=yuv420p")
+_frame = captions.frame_at        # one frame of a video at t s
+take_frame = captions.take_frame  # the raw take's frame, scaled to the clip's frame as the clip step scales it
 
 
 def _clip_script(script: Path) -> tuple[dict, list[dict]]:
@@ -449,7 +416,7 @@ def measure_boxes(script: Path, raw: Path) -> dict:
     log = edit_demo.read_camlog(raw)
     start, end = edit_demo.clip_span(raw, log, story.get("start"), story.get("end"))
     speed = float(story.get("speed", edit_demo.DEFAULT_SPEED))
-    layout = edit_demo.beat_layout(beats, log, start=start, end=end, speed=speed, title=story.get("title"))
+    layout, _ = edit_demo.story_layout(story, log, start=start, end=end, speed=speed)   # the script's own look and "pos"
     found = []
     for item in layout:
         if not item["box_raw"]:
@@ -503,6 +470,28 @@ dt{color:var(--dim)}
 dd{margin:0}
 ol,ul{margin:0;padding-left:20px}
 """
+
+
+def measure_captions(script: Path, raw: Path) -> dict:
+    """The `captions` report of one clip script: per caption its box (frame px) where it is drawn, the seconds it
+    shows (clip and raw), what lies under that box on the raw take ("cover": text, "change": what changed since just
+    before it), the same for the other position, and the flags. The clip is never opened."""
+    story, beats = _clip_script(script)
+    take_end = edit_demo.stream_seconds(raw, "v")
+    if not take_end:
+        raise SystemExit(f"cannot read the take {raw} as a video")
+    log = edit_demo.read_camlog(raw)
+    start, end = edit_demo.clip_span(raw, log, story.get("start"), story.get("end"))
+    speed = float(story.get("speed", edit_demo.DEFAULT_SPEED))
+    layout, look = edit_demo.story_layout(story, log, start=start, end=end, speed=speed)
+    found = []
+    for row in captions.measure(raw, layout, log, start=start, speed=speed, look=look, beats=beats, take_end=take_end):
+        pos = row["pos"]
+        here, there = row["bands"][pos], row["bands"][captions.other(pos)]
+        found.append({"beat": row["beat"], "text": row["text"], "pos": pos, "clip": row["clip"], "raw": row["raw"],
+                      "rect": here["rect"], "cover": here["cover"], "change": here["change"],
+                      "other": {"cover": there["cover"], "change": there["change"]}, "flags": captions.flags(row, pos)})
+    return {"name": script.stem, "script": str(script), "raw": str(raw), "frame": [W, H], "look": look, "captions": found}
 
 
 def _font(path: str, size: int):
@@ -678,6 +667,23 @@ def _box_moment(box: dict, segment) -> float | None:
     return start + (a + b) / 2 - w0 if b > a else None
 
 
+READS_CAPTION = 0.8   # share of a caption's letter pairs found in its narration from which the voice "reads its caption"
+                      # (sixty pairs of a finished video, 2026-11-28: median 0.51, two at 0.8 or more)
+
+
+def caption_share(caption: str, say: str) -> float:
+    """How much of a caption its narration also says: the share of the caption's letter pairs (two letters at a time,
+    spaces, punctuation and case left out) that occur in the narration; a caption that is mostly not Hangul is
+    compared four letters at a time. 0.0 for a caption shorter than one such run."""
+    letters = lambda text: re.sub(r"[\s.,?!·()\"'“”]", "", text).lower()   # noqa: E731
+    c, s = letters(caption), letters(say)
+    # two Hangul letters in a row are rarely shared by chance; two Latin ones nearly always are (th, he, re): a caption
+    # that is mostly not Hangul is compared four letters at a time
+    run = 2 if 2 * sum("가" <= ch <= "힣" for ch in c) >= len(c) else 4
+    runs = [c[i:i + run] for i in range(len(c) - run + 1)]
+    return sum(r in s for r in runs) / len(runs) if runs else 0.0
+
+
 def build_sheet(reel: Path, plan_path: Path, texts_path: Path, boxes_paths: list[Path], out: Path) -> dict:
     """index.json, one JPEG per voice and review.html in `out` (see the module docstring); returns index.json's data."""
     plan = _read_json(plan_path, "the plan")
@@ -740,13 +746,19 @@ def build_sheet(reel: Path, plan_path: Path, texts_path: Path, boxes_paths: list
         frames = [_frame(reel, t) for _, t in at]
         moment_frames = {spec["at"]: _frame(reel, spec["at"]) for spec in box_frames}
         crops = [_crop(moment_frames[box["at"]] if windows else frames[1], box["rect"], scale) for box in boxes]
+        caption, say = str(text.get("caption") or ""), str(text.get("say") or "")
+        # the voice explains the screen and does not read the caption aloud: a pair that nearly repeats is worth a look
+        # (a card is the message itself and its voice says it: only a clip's row is marked. A clip segment carries its
+        # "window"; a plan written before windows were recorded cannot tell the two apart, and every row is looked at.)
+        over_a_screen = not windows or (isinstance(seg, dict) and "window" in seg)
+        reads = ["reads_caption"] if over_a_screen and caption and say and caption_share(caption, say) >= READS_CAPTION else []
         row = {"row": k, "segment": segment, "name": v["name"], "start": v["start"], "end": v["end"],
                "seconds": round(v["end"] - v["start"], 3),
                "hold": seg.get("hold") if isinstance(seg, dict) else None,
                "frames": [{"at": t, "when": when} for when, t in at], "box_frames": box_frames,
-               "caption": str(text.get("caption") or ""), "say": str(text.get("say") or ""), "what": what,
+               "caption": caption, "say": say, "what": what,
                "sources": _phrases(text.get("sources")), "boxes": boxes,
-               "flags": list(dict.fromkeys(f for box in boxes for f in box["flags"])),
+               "flags": list(dict.fromkeys([f for box in boxes for f in box["flags"]] + reads)),
                "picture": f"{k:02d}-{re.sub(r'[^A-Za-z0-9._-]+', '_', v['name'])}.jpg"}
         shown = frames + [moment_frames[spec["at"]] for spec in box_frames]
         _row_picture(row, shown, crops).save(out / row["picture"], "JPEG", quality=JPEG_QUALITY)
@@ -923,7 +935,7 @@ def _script_pieces(take: Path, scripts: list[Path], log: list[dict], take_end: f
         story, beats = _clip_script(path)
         start, end = edit_demo.clip_span(take, log, story.get("start"), story.get("end"))
         speed = float(story.get("speed", edit_demo.DEFAULT_SPEED))
-        edit_demo.beat_layout(beats, log, start=start, end=end, speed=speed, title=story.get("title"))   # the clip step's refusals
+        edit_demo.story_layout(story, log, start=start, end=end, speed=speed)   # the clip step's refusals, for its look and "pos"
         end = min(end, take_end)   # a script may name an end past the take: its clip ends with the take
         start = min(start, end)
         floor = edit_demo.caption_floor(story.get("title"), speed)
@@ -1057,6 +1069,10 @@ def main() -> None:
     b.add_argument("script", type=Path)
     b.add_argument("--raw", type=Path, required=True, help="the take the clip is cut from (its camlog beside it)")
     b.add_argument("--out", type=Path, required=True)
+    c = sub.add_parser("captions", help="what lies under each caption of a clip script, on the raw take")
+    c.add_argument("script", type=Path)
+    c.add_argument("--raw", type=Path, required=True, help="the take the clip is cut from (its camlog beside it)")
+    c.add_argument("--out", type=Path, required=True)
     s = sub.add_parser("sheet", help="one row per voice and review.html, one file to send")
     s.add_argument("reel", type=Path)
     s.add_argument("--plan", type=Path, required=True)
@@ -1091,6 +1107,11 @@ def main() -> None:
         _write_json(args.out, report)
         print(json.dumps({"out": str(args.out), "boxes": len(report["boxes"]),
                           "flagged": sum(1 for box in report["boxes"] if box["flags"])}))
+    elif args.cmd == "captions":
+        report = measure_captions(args.script, args.raw)
+        _write_json(args.out, report)
+        print(json.dumps({"out": str(args.out), "captions": len(report["captions"]),
+                          "flagged": sum(1 for c in report["captions"] if c["flags"])}))
     elif args.cmd == "brief":
         for name in ("rate", "every", "speed"):
             if getattr(args, name) is not None and getattr(args, name) <= 0:

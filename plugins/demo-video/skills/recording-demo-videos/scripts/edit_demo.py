@@ -5,6 +5,8 @@
   python3 edit_demo.py clip raw/intro.webm --title "…" --subtitle "…"      # no story: shot labels as captions
   python3 edit_demo.py reel reel.json --out reel.mp4
   python3 edit_demo.py voice lines.json --out voice/ [--readings readings.json] [--hangul-only]   # Amazon Polly narration
+  python3 edit_demo.py subtitles reels/final.voice.json --lines lines.json --out reels/final.srt   # the voice as a subtitle file
+                                         (1.7.0: one cue a sentence, from the reel's plan and the lines file; the reel is not rebuilt)
 
 `clip` trims the page-load lead-in, burns a title card and lower-third captions, plays the take at 1.25x
 (DEFAULT_SPEED; set "speed" in the script to change it, e.g. 4 for a waiting stretch, 1 for real time) and
@@ -22,10 +24,15 @@ Nothing about the recorded UI is altered; only overlays are added. Temp files ar
 
 Look (fixed here so every clip of a set matches; change the constants, re-run every clip):
   title      bold 58 px at x 96, y h-260, 0.2-4.2 s     subtitle  regular 30 px at y h-170, 0.5-4.2 s
-  beat       bold 34 px at x 96, y h-150 (y 120 with "pos": "top"), white on a blue box 0x1f6feb@0.82, border 18
+  beat       bold 34 px at x 96, y h-150 (y 120 with "pos": "top"), white on a blue box 0x1f6feb@0.75, border 18
              (1.3.0: one look for every caption, visible on dark UIs; DEMO_BEAT_BOX env overrides the box colour;
              "style": "insight" is accepted and looks the same)   tag  mono 22 px top-right (off unless --tag)
   every caption fades 0.35 s in and out; one caption at a time; a beat never starts under the title card
+  large beat (1.7.0, a script's "captions": "large" or --captions large; for a phone, where 34 px is under 7 pt): bold 44 px,
+             border 20, line spacing 10, at most two lines of at most 1100 px of text each (split at the space that
+             makes the longer line shortest; a caption that still does not fit stops the clip with a length to shorten
+             it to); with "pos": "top" the box's upper edge is where the 34 px caption's is, at the bottom it ends about
+             18 px above that caption's lower edge (two lines, Nanum bold) and grows up. Needs Pillow.
   fonts: DEMO_FONT_BOLD / DEMO_FONT_REGULAR / DEMO_FONT_MONO env, else Nanum, else fc-match (Korean needs a CJK font)
 
 The raw input can also be a screen recording (.mov/.mp4) with no camlog: then every beat "at" is raw seconds
@@ -90,10 +97,18 @@ FONT_MONO = _font("DEMO_FONT_MONO", "/usr/share/fonts/truetype/nanum/NanumGothic
 W, H, FPS = 1920, 1080, 30
 DEFAULT_SPEED = 1.25  # a demo at real time drags; 1.25x reads as a confident pace without looking sped up
 # caption box: blue, so it stays visible on dark UIs (the old near-black box vanished on dark pages and terminals)
-BEAT_BOX = os.environ.get("DEMO_BEAT_BOX", "0x1f6feb@0.82")
+# 0.75 since 1.7.0 (0.82 before): as transparent as it can be with white letters still 3:1 against it on a white page
+# (3.1:1; at 0.65 they are 2.6:1). What lies under the box does not become readable at any such opacity.
+BEAT_BOX = os.environ.get("DEMO_BEAT_BOX", "0x1f6feb@0.75")
 BEAT_SIZE = 34
 BEAT_BORDER = 18
+BEAT_X = 96                # the caption text's left edge, both looks
 BEAT_Y_BOTTOM, BEAT_Y_TOP = H - 150, 120   # caption y; caption_y() writes them as drawtext takes them, "h-150" and "120"
+# the large look (1.7.0): read on a phone held upright, where a 34 px letter is under 7 pt (44 px: 8.9 pt). It was 54 px
+# (11 pt) in the first sample; the box covered too much of the screen, and the user asked for it a little smaller.
+LARGE_SIZE, LARGE_BORDER, LARGE_SPACING = 44, 20, 10
+CAPTION_MAX_WIDTH = 1100   # px of text one line of a large caption may take (the widest 34 px caption measured: 1070 px)
+CAPTION_LOOKS = ("normal", "large")
 NEW_BEAT_FIELDS = ("box", "box_delay", "box_dur", "hold")   # 1.4.0; a script with none of them prints as in 1.3.0
 # highlight boxes (1.4.0): a red border with a thin dark line just outside it, so the box shows on red or orange UIs too
 HIGHLIGHT = os.environ.get("DEMO_HIGHLIGHT", "0xff2a2a@0.95")
@@ -120,13 +135,15 @@ def probe_duration(path: Path) -> float:
 
 def drawtext(textfile: Path, *, font: str, size: int, x: str, y: str, start: float, end: float,
              color: str = "white", box: bool = True, alpha_fade: bool = True,
-             boxcolor: str = BEAT_BOX, fade_out: bool = True) -> str:
+             boxcolor: str = BEAT_BOX, fade_out: bool = True, border: int = BEAT_BORDER, spacing: int = 0) -> str:
     enable = f"between(t\\,{start:.2f}\\,{end:.2f})"
     # expansion=none: the text is literal (a '%' would otherwise start a drawtext expansion sequence)
     parts = [f"drawtext=fontfile={font}", f"textfile={textfile}", "expansion=none", f"fontsize={size}", f"fontcolor={color}",
              f"x={x}", f"y={y}", f"enable='{enable}'"]
     if box:
-        parts += ["box=1", f"boxcolor={boxcolor}", f"boxborderw={BEAT_BORDER}"]
+        parts += ["box=1", f"boxcolor={boxcolor}", f"boxborderw={border}"]
+    if spacing:   # only a caption of several lines says it: a script that chooses nothing keeps the filter of 1.6.0
+        parts.append(f"line_spacing={spacing}")
     if alpha_fade:
         # fade in/out over 0.35 s inside the enable window (fade_out=False: a held caption stays to the last frame)
         tail = f"if(lt({end:.2f}-t\\,0.35)\\,({end:.2f}-t)/0.35\\,1)" if fade_out else "1"
@@ -241,16 +258,70 @@ def camera_moves(log: list[dict]) -> list[tuple[dict, float, float]]:
     return moves
 
 
-def caption_y(pos: str | None) -> str:
-    """The beat caption's y as the drawtext filter takes it: BEAT_Y_TOP with "pos": "top", else BEAT_Y_BOTTOM counted
-    from the frame's bottom ("120", "h-150")."""
-    return str(BEAT_Y_TOP) if pos == "top" else f"h-{H - BEAT_Y_BOTTOM}"
+def caption_look(story: dict | None, option: str | None) -> str:
+    """The caption look of a clip: the script's "captions", else the --captions option, else "normal". Stops when the
+    two are given and differ, or when one is not a look."""
+    written = story.get("captions") if story else None
+    for value in (written, option):
+        if value is not None and value not in CAPTION_LOOKS:
+            raise SystemExit(f"captions: {value!r} is not a caption look (there are: {', '.join(CAPTION_LOOKS)})")
+    if written and option and written != option:
+        raise SystemExit(f'captions: the script says "captions": "{written}" and the command line says --captions {option}; '
+                         f"give one of them, or the same look in both")
+    return written or option or "normal"
 
 
-def caption_band(pos: str | None) -> tuple[int, int]:
-    """Top and bottom y of the beat caption's box ("top" or the lower third), one line of text."""
-    y = BEAT_Y_TOP if pos == "top" else BEAT_Y_BOTTOM
-    return y - BEAT_BORDER, y + round(BEAT_SIZE * 1.3) + BEAT_BORDER
+def caption_metrics(look: str = "normal") -> tuple[int, int, int]:
+    """(letter size, box border, line spacing) of a look, in px."""
+    return (LARGE_SIZE, LARGE_BORDER, LARGE_SPACING) if look == "large" else (BEAT_SIZE, BEAT_BORDER, 0)
+
+
+def caption_height(lines: int = 1, look: str = "normal") -> int:
+    """Height of a caption's text, without the box's border: 1.3 times the letter size a line, the spacing between."""
+    size, _, spacing = caption_metrics(look)
+    return lines * round(size * 1.3) + (lines - 1) * spacing
+
+
+def _caption_text_y(pos: str | None, lines: int, look: str) -> int:
+    """y of the first line of a caption's text. The large look's box keeps its lower edge (bottom) or upper edge (top)
+    where the normal caption's box has it, and grows into the frame."""
+    if look != "large":
+        return BEAT_Y_TOP if pos == "top" else BEAT_Y_BOTTOM
+    _, border, _ = caption_metrics(look)
+    if pos == "top":
+        return BEAT_Y_TOP - BEAT_BORDER + border
+    return BEAT_Y_BOTTOM + round(BEAT_SIZE * 1.3) + BEAT_BORDER - border - caption_height(lines, look)
+
+
+def caption_y(pos: str | None, lines: int = 1, look: str = "normal") -> str:
+    """The beat caption's y as the drawtext filter takes it: counted from the frame's top with "pos": "top", else from
+    its bottom ("120", "h-150" for the normal look). Any other "pos" is the lower one."""
+    y = _caption_text_y(pos, lines, look)
+    return str(y) if pos == "top" else f"h-{H - y}"
+
+
+def caption_band(pos: str | None, lines: int = 1, look: str = "normal") -> tuple[int, int]:
+    """Top and bottom y of the beat caption's box ("top" or the lower third), for its number of lines and its look."""
+    y, border = _caption_text_y(pos, lines, look), caption_metrics(look)[1]
+    return y - border, y + caption_height(lines, look) + border
+
+
+def need_pillow(what: str | None = None):
+    """The module captions.py (text widths, what lies under a caption), which needs Pillow. With `what` (the thing
+    that cannot be done without it) a missing Pillow stops the clip with one line; without, it gives None."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    this = sys.modules.get(__name__)   # not there when the file was loaded by its path and registered nowhere
+    if this is not None:
+        sys.modules.setdefault("edit_demo", this)   # captions.py imports edit_demo: this module, not a second copy
+    try:
+        import captions
+    except ImportError as error:
+        if what is None:
+            return None
+        raise SystemExit(f"{what} needs Pillow, which is not installed for this Python (python3 -m pip install pillow): {error}")
+    return captions
 
 
 def drawbox(rect, *, start: float, end: float) -> list[str]:
@@ -271,7 +342,8 @@ def caption_floor(title, speed: float) -> float:
     return 4.4 if title else 0.2 if speed == 1 else 0.0
 
 
-def beat_layout(beats: list[dict], log: list[dict], *, start: float, end: float, speed: float, title) -> list[dict]:
+def beat_layout(beats: list[dict], log: list[dict], *, start: float, end: float, speed: float, title,
+                look: str = "normal", pos: str | None = None, wrap=None) -> list[dict]:
     """When and where each beat of a script shows in its clip, checked before ffmpeg starts.
 
     The beats in time order, each {"beat": the beat, "caption": (start, end) in clip seconds, or None when the caption
@@ -281,6 +353,11 @@ def beat_layout(beats: list[dict], log: list[dict], *, start: float, end: float,
     box_dur that is not a number above 0 or has no box, a hold on a beat that is not the last, a box that can never
     show, a box_dur that runs past its caption's end, a box under its caption's band, and a box that shows while the
     camera moves (camera_moves: from a shot's time until the camera stops), whatever the beat is anchored to.
+
+    1.7.0: `look` is the caption look, `pos` the script's own "pos" (the default of a beat without one) and `wrap` a
+    function that gives a caption's lines (None: one line). Each item also holds "pos" ("bottom" or "top": any value
+    that is not "top" is the lower position, as it always was) and "lines". The band a box may not cross is the
+    caption's own, for its lines and look.
     """
     rel = lambda t: (t - start) / speed  # noqa: E731
     timed = sorted(((rel(script_time(b["at"], log) + float(b.get("offset", 0))), b) for b in beats), key=lambda x: x[0])
@@ -300,7 +377,10 @@ def beat_layout(beats: list[dict], log: list[dict], *, start: float, end: float,
         nxt = timed[i + 1][0] if i + 1 < len(timed) else rel(end)
         dur = float(b.get("dur", min(7.0, nxt - t0 - 0.3)))
         t1 = rel(end) if b.get("hold") else min(t0 + max(dur, 1.5), rel(end) - 0.1)
-        item = {"beat": b, "caption": (t0, t1) if t1 - t0 >= 1.0 else None, "boxes": boxes[i], "box": None, "box_raw": None}
+        where = "top" if b.get("pos", pos) == "top" else "bottom"
+        lines = wrap(b["text"]) if wrap else [b["text"]]
+        item = {"beat": b, "caption": (t0, t1) if t1 - t0 >= 1.0 else None, "boxes": boxes[i], "box": None, "box_raw": None,
+                "pos": where, "lines": lines}
         layout.append(item)
         if not boxes[i]:
             continue
@@ -319,10 +399,10 @@ def beat_layout(beats: list[dict], log: list[dict], *, start: float, end: float,
                              f"would end at {b1:.2f} s of the clip, {ends} {t1:.2f} s; shorten \"box_dur\" to "
                              f"{t1 - b0:.2f} s or less")
         b1 = min(b1, t1)
-        band = caption_band(b.get("pos"))
+        band = caption_band(where, len(lines), look)
         for r in boxes[i]:
             if r[1] < band[1] and r[1] + r[3] > band[0]:
-                raise SystemExit(f"box {list(r)} crosses the caption band y {band[0]}-{band[1]} (pos={b.get('pos') or 'bottom'}): "
+                raise SystemExit(f"box {list(r)} crosses the caption band y {band[0]}-{band[1]} (pos={where}): "
                                  f"move the box or set \"pos\" to the other edge")
         lo, hi = start + b0 * speed, start + b1 * speed  # the box's time in the take's seconds
         if lengths[i] is not None:
@@ -350,6 +430,44 @@ def beat_layout(beats: list[dict], log: list[dict], *, start: float, end: float,
     return layout
 
 
+def story_layout(story: dict, log: list[dict], *, start: float, end: float, speed: float, title=None,
+                 option: str | None = None) -> tuple[list[dict], str]:
+    """(beat_layout, look) of a clip script as the clip step draws it: with the script's own caption look, its own
+    "pos" as the default of its beats, and the large look's lines. The checks (boxes, captions, brief) use this too, so
+    they refuse what the clip step refuses and nothing else. `title` and `option` are the clip command's own."""
+    look = caption_look(story, option)
+    wrap = need_pillow("the large caption look").wrap if look == "large" else None
+    layout = beat_layout(story.get("beats") or [], log, start=start, end=end, speed=speed,
+                         title=story.get("title") if title is None else title, look=look, pos=story.get("pos"), wrap=wrap)
+    return layout, look
+
+
+def report_covered(raw: Path, layout: list[dict], log: list[dict], beats: list[dict], *, start: float, speed: float,
+                   look: str) -> None:
+    """One line on stderr for each caption of a clip that lies on something (captions.flags: text, what changes, the
+    pointer, a pressed element), measured on the raw take; the caption is not moved. Without Pillow one line says the
+    captions were not measured."""
+    if not any(item["caption"] for item in layout):
+        return
+    captions = need_pillow()
+    if captions is None:
+        print("clip: captions not measured (Pillow is not installed): what they cover is not checked", file=sys.stderr)
+        return
+    try:   # advice only: nothing that goes wrong in it may cost a clip that would be cut without it
+        rows = captions.measure(raw, layout, log, start=start, speed=speed, look=look, beats=beats,
+                                take_end=stream_seconds(raw, "v") or probe_duration(raw))   # the picture's length, not the sound's
+    except (Exception, SystemExit) as error:
+        print(f"clip: captions not measured ({error}): what they cover is not checked", file=sys.stderr)
+        return
+    for row in rows:
+        found = captions.flags(row, row["pos"])
+        if found:
+            band = row["bands"][row["pos"]]
+            change = "none" if band["change"] is None else f"{band['change']:g} %"
+            print(f"clip: caption {row['beat']} flagged: {', '.join(found)} ({row['pos']}: text {band['cover']:g} %, "
+                  f"change {change}): {row['text']!r}", file=sys.stderr)
+
+
 def read_camlog(raw: Path) -> list[dict]:
     """The camlog entries of a Playwright take (<name>.camlog.json beside <name>.webm); none for a screen recording."""
     camlog = raw.with_suffix("").with_suffix(".camlog.json") if raw.suffix == ".webm" else None
@@ -366,9 +484,12 @@ def clip_span(raw: Path, log: list[dict], start: float | None, end: float | None
 
 
 def build_clip(raw: Path, out: Path, title: str | None, subtitle: str | None, start: float | None,
-               end: float | None, captions: bool, tag: str | None, script: Path | None = None) -> None:
+               end: float | None, captions: bool, tag: str | None, script: Path | None = None,
+               look: str | None = None) -> None:
     log = read_camlog(raw)
     story = json.loads(script.read_text()) if script else None
+    look = caption_look(story, look)
+    wrap = need_pillow("the large caption look").wrap if look == "large" else None   # the normal look measures no text
     if story:
         title = title or story.get("title")
         subtitle = subtitle or story.get("subtitle")
@@ -380,14 +501,15 @@ def build_clip(raw: Path, out: Path, title: str | None, subtitle: str | None, st
     speed = float(story.get("speed", DEFAULT_SPEED)) if story else DEFAULT_SPEED  # beat "at" stays raw seconds
     with tempfile.TemporaryDirectory(prefix="edit-") as tmp_name:  # drawtext files; removed when the encode is done
         tmp = Path(tmp_name)
-        _encode_clip(raw, out, title, subtitle, tag, start, end, captions, story, log, shots, speed, tmp)
+        _encode_clip(raw, out, title, subtitle, tag, start, end, captions, story, log, shots, speed, tmp, look, wrap)
 
 
 def _encode_clip(raw: Path, out: Path, title, subtitle, tag, start: float, end: float, captions: bool,
-                 story, log: list[dict], shots: list[dict], speed: float, tmp: Path) -> None:
+                 story, log: list[dict], shots: list[dict], speed: float, tmp: Path, look: str = "normal", wrap=None) -> None:
     filters = ([f"setpts=PTS/{speed}"] if speed != 1 else []) + [f"fps={FPS}", f"scale={W}:{H}:flags=lanczos", "format=yuv420p"]
     rel = lambda t: (t - start) / speed  # noqa: E731
     placed = 0
+    size, border, spacing = caption_metrics(look)
     if title:
         (tmp / "title.txt").write_text(title)
         filters.append(drawtext(tmp / "title.txt", font=FONT_BOLD, size=58, x="96", y="h-260", start=0.2, end=4.2))
@@ -401,23 +523,29 @@ def _encode_clip(raw: Path, out: Path, title, subtitle, tag, start: float, end: 
     if story and story.get("beats"):
         # the times in the finished clip, for a reel's voice_at; printed for a script that uses a 1.4.0 field only
         times = any(k in b for b in story["beats"] for k in NEW_BEAT_FIELDS)
-        for i, item in enumerate(beat_layout(story["beats"], log, start=start, end=end, speed=speed, title=title)):
+        layout, _ = story_layout(story, log, start=start, end=end, speed=speed, title=title, option=look)
+        report_covered(raw, layout, log, story["beats"], start=start, speed=speed, look=look)
+        for i, item in enumerate(layout):
             b = item["beat"]
             if item["caption"] is None:
                 print(f"skip beat (no room): {b['text']!r}", file=sys.stderr)
                 continue
             t0, t1 = item["caption"]
+            n = next(n for n, x in enumerate(story["beats"], 1) if x is b)
             if times:
-                n = next(n for n, x in enumerate(story["beats"], 1) if x is b)
                 where = f", box {item['box'][0]:.2f}-{item['box'][1]:.2f} s" if item["box"] else ""
                 print(f"clip: beat {n}: caption {t0:.2f}-{t1:.2f} s{where}: {b['text']!r}", file=sys.stderr)
+            lines = item["lines"]
+            if look == "large":
+                print(f"clip: caption {n}: {'one line' if len(lines) == 1 else 'two lines'}: {b['text']!r}", file=sys.stderr)
             f = tmp / f"beat{i}.txt"
-            f.write_text(b["text"])
-            y = caption_y(b.get("pos"))  # pos=top when the lower third would cover the evidence
+            f.write_text("\n".join(lines))
+            y = caption_y(item["pos"], len(lines), look)  # pos=top when the lower third would cover the evidence
             held = bool(b.get("hold"))  # its caption, and the boxes that end with it, stay to the clip's very last frame
             # one look for every beat ("style": "insight" is accepted for old scripts and renders the same)
-            filters.append(drawtext(f, font=FONT_BOLD, size=BEAT_SIZE, x="96", y=y, start=t0,
-                                    end=PAST_THE_END if held else t1, color="0xffffff", fade_out=not held))
+            filters.append(drawtext(f, font=FONT_BOLD, size=size, x=str(BEAT_X), y=y, start=t0,
+                                    end=PAST_THE_END if held else t1, color="0xffffff", fade_out=not held,
+                                    border=border, spacing=spacing if len(lines) > 1 else 0))
             placed += 1
             if item["boxes"]:
                 b0, b1 = item["box"]
@@ -433,9 +561,10 @@ def _encode_clip(raw: Path, out: Path, title, subtitle, tag, start: float, end: 
             if t1 - t0 < 1.2:
                 continue
             f = tmp / f"cap{i}.txt"
-            f.write_text(shot["label"])
-            filters.append(drawtext(f, font=FONT_BOLD, size=BEAT_SIZE, x="96", y=caption_y(None), start=t0, end=t1,
-                                    color="0xffffff"))
+            lines = wrap(shot["label"]) if wrap else [shot["label"]]
+            f.write_text("\n".join(lines))
+            filters.append(drawtext(f, font=FONT_BOLD, size=size, x=str(BEAT_X), y=caption_y(None, len(lines), look), start=t0, end=t1,
+                                    color="0xffffff", border=border, spacing=spacing if len(lines) > 1 else 0))
             placed += 1
     vf = ",".join(filters)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -968,6 +1097,138 @@ def synthesize(lines: dict, out: Path, *, voice: str, engine: str, language: str
     return result
 
 
+# ---------------------------------------------------------------- subtitles (1.7.0): the voice as a SubRip file
+
+SPEECH_NOISE_DB = -35.0      # silencedetect: quieter than this is silence
+SPEECH_MIN_SILENCE = 0.35    # s; a shorter pause stays inside one voice
+MIN_SOUND = 0.05             # s; a shorter burst is left out (rounding at the file's edges, a click)
+EDGE_PAD = 1.0               # s (at least) of silence put before and after the decoded sound, so its two ends are found too
+SENTENCE_END = re.compile(r"(?<=[.?!])\s+")   # a sentence ends at . ? or ! followed by a space: never inside "2.3.0"
+
+
+def _last_line(text: str) -> str:
+    return (text.strip().splitlines() or ["no output"])[-1]
+
+
+def speech_intervals(path: Path, noise_db: float = SPEECH_NOISE_DB,
+                     min_silence: float = SPEECH_MIN_SILENCE) -> list[tuple[float, float]]:
+    """Where a file's sound is louder than `noise_db`, as (start, end) seconds: what lies between silences of at least
+    `min_silence` s (ffmpeg silencedetect on the first audio stream). Silence (EDGE_PAD s, or longer than `min_silence`)
+    is put before and after the decoded sound, so a silence at either end of the file counts however short (a first voice 0.3 s into a reel starts
+    at 0.3), and the sound ends where it stops, not at the file's stated length (an mp3 states more than it decodes).
+    Bursts under MIN_SOUND s are left out."""
+    if stream_seconds(path, "a") is None:
+        raise SystemExit(f"cannot read an audio stream in {path}")
+    edge = max(EDGE_PAD, min_silence + 0.1)   # long enough for the last sound to be followed by a silence that is seen
+    pad = f"adelay=delays={edge * 1000:g}:all=1,apad=pad_dur={edge:g}"
+    done = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0",
+                           "-af", f"{pad},silencedetect=n={noise_db:g}dB:d={min_silence:g}", "-f", "null", "-"],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SystemExit(f"cannot read the sound of {path}: {_last_line(done.stderr)}")
+    silences, opened = [], None
+    for kind, value in re.findall(r"silence_(start|end): (-?[\d.]+)", done.stderr):
+        if kind == "start":
+            opened = float(value) - edge
+        else:
+            silences.append((-edge if opened is None else opened, float(value) - edge))
+            opened = None
+    if opened is not None:   # ffmpeg 4.4 closes the last silence at the end of what it reads; an open one runs on
+        silences.append((opened, math.inf))
+    sound, at = [], 0.0
+    for a, b in silences:
+        if a - at >= MIN_SOUND:
+            sound.append((round(at, 3), round(a, 3)))
+        at = max(at, b)
+    return sound
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences of a narration line, split after a full stop, question mark or exclamation mark that a space follows."""
+    return [s for s in (part.strip() for part in SENTENCE_END.split(text.strip())) if s]
+
+
+def cue_times(sound: list[tuple[float, float]], texts: list[str]) -> tuple[list[tuple[float, float]], bool]:
+    """When each sentence of one voice file is spoken, in the file's own seconds, and whether that came from its pauses.
+    A file with as many stretches of speech as sentences gives each sentence its stretch. Otherwise the time from the
+    first sound to the last is shared by the sentences' letters (spaces and the marks . ? ! , not counted)."""
+    if not sound or not texts:
+        return [], False
+    if len(sound) == len(texts):
+        return [(float(a), float(b)) for a, b in sound], True
+    first, last = float(sound[0][0]), float(sound[-1][1])
+    letters = [max(1, len(re.sub(r"[\s.?!,]", "", t))) for t in texts]
+    times, at = [], first
+    for k, n in enumerate(letters):
+        end = last if k == len(letters) - 1 else at + (last - first) * n / sum(letters)
+        times.append((at, end))
+        at = end
+    return times, False
+
+
+def srt_time(seconds: float) -> str:
+    """A SubRip timestamp, HH:MM:SS,mmm."""
+    ms = max(0, round(seconds * 1000))
+    h, ms = divmod(ms, 3_600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def build_subtitles(plan_path: Path, lines_path: Path, out: Path) -> dict:
+    """<out>: the voice of a narrated reel as a SubRip file, one cue a sentence. Read: the reel's plan (per voice its
+    file and its measured start) and the lines file `voice` was given; the reel is not opened. A voice's line is the
+    one named like its file (`voice` writes line <name> to <name>.mp3): the plan's own "name" is the clip's. The text
+    is the line as written, not as spoken. Each sentence's time comes from the pauses in the voice file (cue_times). A
+    line given as {"audio": ...} and a voice with no line of its name are left out and named on stderr."""
+    def load(path: Path, what: str):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"subtitles: the {what} {path} cannot be read: {error}")
+    plan, lines = load(plan_path, "plan"), load(lines_path, "lines file")
+    voices = plan.get("voices") if isinstance(plan, dict) else None
+    if not isinstance(voices, list) or not all(isinstance(v, dict) and "file" in v and _number(v.get("start")) is not None for v in voices):
+        raise SystemExit(f'subtitles: the plan {plan_path} has no list of voices with "file" and "start" (it is the '
+                         f"<reel>.voice.json that `reel` writes beside a narrated reel)")
+    if not isinstance(lines, dict):
+        raise SystemExit(f'subtitles: the lines file {lines_path} must hold {{"<name>": "<text>" | {{"audio": "<file>"}}}}, as `voice` takes it')
+    cues, skipped, by_pauses, by_share = [], [], 0, 0
+    for v in voices:
+        file = Path(v["file"])
+        name, line = file.stem, lines.get(file.stem)
+        if not isinstance(line, str) or not line.strip():
+            why = (f"no line of that name in {lines_path.name}" if file.stem not in lines else
+                   "no text (a recording given as {\"audio\": ...})" if isinstance(line, dict) else "no text")
+            print(f"subtitles: voice {name}: {why}: left out", file=sys.stderr)
+            skipped.append(name)
+            continue
+        if not file.is_file():
+            raise SystemExit(f"subtitles: the voice file {file} of the plan is gone (the plan holds the paths the reel was "
+                             f"built with): put the voices back or build the reel again")
+        sound = speech_intervals(file)
+        times, from_pauses = cue_times(sound, sentences(line))
+        if not times:
+            print(f"subtitles: voice {name}: no sound in {file.name}: left out", file=sys.stderr)
+            skipped.append(name)
+            continue
+        by_pauses, by_share = by_pauses + from_pauses, by_share + (not from_pauses)
+        cues += [(float(v["start"]) + a, float(v["start"]) + b, text) for (a, b), text in zip(times, sentences(line))]
+    cues.sort(key=lambda cue: cue[0])
+    blocks = []
+    for k, (start, end, text) in enumerate(cues):
+        if k + 1 < len(cues):
+            end = min(end, cues[k + 1][0])       # no two cues at once
+        blocks.append(f"{k + 1}\n{srt_time(start)} --> {srt_time(max(end, start))}\n{text}\n")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text("\n".join(blocks), encoding="utf-8", newline="\n")
+    os.replace(tmp, out)
+    print(f"subtitles: {by_pauses} voice(s) timed by their pauses, {by_share} by the share of their letters", file=sys.stderr)
+    return {"out": str(out), "cues": len(cues), "voices": by_pauses + by_share, "by_pauses": by_pauses, "by_share": by_share,
+            "skipped": skipped}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -981,6 +1242,7 @@ def main() -> None:
     c.add_argument("--end", type=float)
     c.add_argument("--no-captions", action="store_true")
     c.add_argument("--script", type=Path, help="story script JSON: title/subtitle/tag + beats anchored to camlog events")
+    c.add_argument("--captions", choices=CAPTION_LOOKS, help='the caption look; a script says it with "captions" (large: 54 px, up to two lines)')
     r = sub.add_parser("reel")
     r.add_argument("spec", type=Path)
     r.add_argument("--out", type=Path, required=True)
@@ -994,6 +1256,10 @@ def main() -> None:
     v.add_argument("--region")
     v.add_argument("--readings", type=Path, help='JSON: {"<written>": "<spoken>"}, applied longest key first')
     v.add_argument("--hangul-only", action="store_true", help="refuse a line that still holds Latin letters or digits")
+    t = sub.add_parser("subtitles", help="the voice of a narrated reel as a SubRip file (.srt), one cue a sentence")
+    t.add_argument("plan", type=Path, help="the <reel>.voice.json that `reel` wrote beside the narrated reel")
+    t.add_argument("--lines", type=Path, required=True, help="the lines file `voice` was given: the text of each voice")
+    t.add_argument("--out", type=Path, required=True, help="the .srt to write")
     a = ap.parse_args()
     if a.cmd == "voice":
         def load_object(path: Path) -> dict:
@@ -1009,9 +1275,12 @@ def main() -> None:
                             language=a.language, region=a.region, readings=readings, hangul_only=a.hangul_only)
         print(json.dumps(result, ensure_ascii=False))
         return
+    if a.cmd == "subtitles":
+        print(json.dumps(build_subtitles(a.plan, a.lines, a.out), ensure_ascii=False))
+        return
     if a.cmd == "clip":
         out = a.out or Path("clips") / (a.raw.stem + ".mp4")
-        build_clip(a.raw, out, a.title, a.subtitle, a.start, a.end, not a.no_captions, a.tag, a.script)
+        build_clip(a.raw, out, a.title, a.subtitle, a.start, a.end, not a.no_captions, a.tag, a.script, a.captions)
     else:
         build_reel(a.spec, a.out, copy=a.copy)
 

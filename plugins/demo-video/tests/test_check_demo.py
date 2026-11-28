@@ -685,7 +685,9 @@ def test_sheet_writes_one_row_per_voice_in_one_html_file(tmp_path):
         assert [f["at"] for f in row["frames"]] == pytest.approx(
             [voice["start"] + 0.5, (voice["start"] + voice["end"]) / 2, voice["end"] - 0.2], abs=1e-3)
     first = index["rows"][0]
-    assert [x["what"] for x in first["boxes"]] == ["기록 모드로 걸린 정책 세 줄"] and first["flags"] == ["crosses"]
+    # the first voice says its caption word for word (1.7.0: reads_caption); the second has no caption, the third no texts
+    assert [x["what"] for x in first["boxes"]] == ["기록 모드로 걸린 정책 세 줄"] and first["flags"] == ["crosses", "reads_caption"]
+    assert index["rows"][1]["flags"] == [] and index["rows"][2]["flags"] == []
     assert index["rows"][2]["say"] == "" and index["rows"][2]["boxes"] == []
 
     page = (out / "review.html").read_text(encoding="utf-8")
@@ -710,3 +712,61 @@ def test_sheet_writes_one_row_per_voice_in_one_html_file(tmp_path):
         first, last, length = loud_span(sound, tmp_path)   # the window is the voice's own: its silences at both ends, no more
         assert first == pytest.approx(lead, abs=0.15) and length - last == pytest.approx(trail, abs=0.15)
         assert length == pytest.approx(lead + tone + trail, abs=0.15)
+
+
+# ---------------------------------------------------------------- a voice that reads its caption (1.7.0)
+
+def test_caption_share_is_the_part_of_the_caption_the_voice_also_says():
+    caption = "새 정책을 막지 않는 기록 모드로 겁니다"
+    assert check_demo.caption_share(caption, "플랫폼팀이 새 정책을 준비했습니다. 처음에는 요청을 막지 않는 기록 모드로 겁니다.") >= 0.8
+    assert check_demo.caption_share("60초가 지나도 답이 없습니다", "그사이 에이전트는 같은 질문을 쉬지 않고 다시 묻습니다.") < 0.3
+    assert check_demo.caption_share("", "무엇이든") == 0.0 and check_demo.caption_share("가", "가") == 0.0
+    assert check_demo.caption_share("정책이 걸렸습니다.", "정책이, 걸렸습니다!") == 1.0, "spaces and marks do not count"
+    assert check_demo.READS_CAPTION == 0.8
+
+
+@needs_ffmpeg
+def test_sheet_marks_only_the_voice_that_reads_its_caption(tmp_path):
+    a, b = make_clip(tmp_path / "a.mp4", 3), make_clip(tmp_path / "b.mp4", 3, "blue")
+    reel, plan = build_reel(tmp_path, [
+        {"file": str(a), "voice": str(make_voice(tmp_path / "one.mp3", 0.3, 1.0, 0.3, 440)), "voice_at": 0.3},
+        {"file": str(b), "voice": str(make_voice(tmp_path / "two.mp3", 0.3, 1.0, 0.3, 550)), "voice_at": 0.3}])
+    texts = tmp_path / "texts.json"
+    texts.write_text(json.dumps({
+        "a": {"caption": "60초가 지나도 답이 없습니다", "say": "그사이 에이전트는 같은 질문을 쉬지 않고 다시 묻습니다."},
+        "b": {"caption": "새 정책을 기록 모드로 겁니다", "say": "플랫폼팀이 준비한 새 정책을 기록 모드로 겁니다."}}, ensure_ascii=False), encoding="utf-8")
+    done = cli("sheet", reel, "--plan", reel.with_suffix(".voice.json"), "--texts", texts, "--out", tmp_path / "review")
+    assert done.returncode == 0, done.stderr
+    rows = json.loads((tmp_path / "review" / "index.json").read_text())["rows"]
+    assert [r["flags"] for r in rows] == [[], ["reads_caption"]]
+    page = (tmp_path / "review" / "review.html").read_text(encoding="utf-8")
+    assert "reads_caption" in page.split('<section id="r2"')[1] and "reads_caption" not in page.split('<section id="r1"')[1].split('<section id="r2"')[0]
+
+
+@needs_ffmpeg
+def test_a_card_whose_voice_says_its_headline_is_not_marked(tmp_path):
+    """Found on a finished narrated reel (2026-11-28): five of seven marked rows were title cards. A card is the
+    message itself, and its voice says it; the rule is about a caption over a screen."""
+    card = tmp_path / "card-intro.png"
+    Image.new("RGB", (320, 180), (20, 30, 60)).save(card)
+    clip = make_clip(tmp_path / "a.mp4", 3)
+    reel, plan = build_reel(tmp_path, [
+        {"image": str(card), "seconds": 2, "voice": str(make_voice(tmp_path / "one.mp3", 0.2, 1.0, 0.3, 440)), "voice_at": 0.2},
+        {"file": str(clip), "voice": str(make_voice(tmp_path / "two.mp3", 0.3, 1.0, 0.3, 550)), "voice_at": 0.3}])
+    same = {"caption": "팀은 스스로 올리고 플랫폼팀이 관리합니다", "say": "여러 팀은 스스로 올리고 플랫폼팀이 관리합니다."}
+    texts = tmp_path / "texts.json"
+    texts.write_text(json.dumps({"card-intro": same, "a": same}, ensure_ascii=False), encoding="utf-8")
+    done = cli("sheet", reel, "--plan", reel.with_suffix(".voice.json"), "--texts", texts, "--out", tmp_path / "review")
+    assert done.returncode == 0, done.stderr
+    rows = json.loads((tmp_path / "review" / "index.json").read_text())["rows"]
+    assert [(r["name"], r["flags"]) for r in rows] == [("card-intro", []), ("a", ["reads_caption"])]
+
+
+def test_caption_share_does_not_take_the_common_letter_pairs_of_english_for_a_reading():
+    """Found by the review: two letters at a time, an English narration that explains its caption scored like one that
+    reads it. A caption in Latin letters is compared four letters at a time, and case does not count."""
+    caption = "The gateway blocks the request with a 403"
+    assert check_demo.caption_share(caption, "Now the same file comes back refused, and the reason names the policy that stopped it.") < 0.5
+    assert check_demo.caption_share(caption, "This time the gateway blocks the request with a 403, and nothing reaches the agent.") >= 0.8
+    assert check_demo.caption_share("The Gateway Blocks The Request", "the gateway blocks the request.") == 1.0
+    assert check_demo.caption_share("Run", "The run starts.") == 0.0, "a caption under four Latin letters is too short to compare"
