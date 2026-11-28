@@ -141,6 +141,7 @@ Taken from hi-space's [hi-aws-skills](https://github.com/hi-space/hi-aws-skills)
 
 - Lineage: [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 2.3.2 → [masangbeom/aws-diagram-design](https://github.com/masangbeom/aws-diagram-design) 1.2.0 (AWS brand skin) → hi-aws-skills (Python generator `scripts/pygen/`) → this repo
 - 2.3.0 (2026-11-28): imported as-is; only the names changed.
+- 2.4.0 (2026-11-28): flow mode. Each flow gets a color and numbered step badges show the order; a slide picture is checked so node names land at 12 pt or larger; two borderless node styles (icon above, icon left).
 
 ## License
 

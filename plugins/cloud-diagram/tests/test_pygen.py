@@ -18,7 +18,7 @@ def test_build_writes_svg_per_language(tmp_path):
     r = build(tmp_path)
     assert r.returncode == 0, r.stderr
     names = sorted(p.name for p in tmp_path.iterdir())
-    assert names == ["training-pipeline-en.svg", "training-pipeline-ko.svg"]
+    assert names == ["gateway-flows-en.svg", "gateway-flows-ko.svg", "training-pipeline-en.svg", "training-pipeline-ko.svg"]
     text = (tmp_path / "training-pipeline-en.svg").read_text(encoding="utf-8")
     assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>') and "local('Amazon Ember')" in text
 
@@ -81,3 +81,30 @@ def test_arrow_labels_are_ember_sans_one_px_under_sublabel(tmp_path):
     lab = [l for l in svg.splitlines() if ">UPLOAD<" in l]
     assert len(lab) == 1 and 'font-size="14"' in lab[0] and "'Amazon Ember','Noto Sans KR'" in lab[0] and 'fill="#545B64"' in lab[0]
     assert "Amazon Ember Mono" not in lab[0]
+
+
+def test_example_specs_build_strict_with_no_warnings(tmp_path):
+    """Both shipped examples obey every text-fit, layout, flow and slide-size rule."""
+    r = build(tmp_path, "--strict")
+    assert r.returncode == 0 and "WARN" not in r.stderr, r.stderr
+
+
+def test_flow_example_numbers_three_colored_flows_and_fits_a_titled_slide(tmp_path):
+    """2.4.0: the flow example is a slide picture: three flows, badges 1..3 with titles, names at >= 12 pt."""
+    import re
+    build(tmp_path)
+    svg = (tmp_path / "gateway-flows-en.svg").read_text(encoding="utf-8")
+    w, h = map(int, re.search(r'viewBox="0 0 (\d+) (\d+)"', svg).groups())
+    assert w <= 1440 and h <= 630
+    assert [m in svg for m in ('id="flow-1"', 'id="flow-2"', 'id="flow-3"', 'id="flow-4"')] == [True, True, True, False]
+    for n, title in ((1, "Sign in"), (2, "Get key"), (3, "Call model")):
+        assert f">{n}</text>" in svg and f">{title}</text>" in svg
+    assert 'font-size="18"' in [l for l in svg.splitlines() if ">Amazon Bedrock</text>" in l][0]
+
+
+def test_steps_flag_writes_the_numbered_list_next_to_a_flow_diagram_only(tmp_path):
+    r = build(tmp_path, "--steps")
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "gateway-flows-en.steps.txt").read_text(encoding="utf-8") == "1. Sign in\n2. Get key\n3. Call model\n"
+    assert (tmp_path / "gateway-flows-ko.steps.txt").read_text(encoding="utf-8") == "1. 로그인\n2. 키 받기\n3. 모델 호출\n"
+    assert not (tmp_path / "training-pipeline-en.steps.txt").exists()

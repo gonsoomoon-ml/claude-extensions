@@ -78,16 +78,45 @@ Every diagram is built the same way. Follow the steps in order; the numbers are 
    one entry per node kind and arrow style actually used, nothing else. Keys: a node kind, `arrow`,
    `arrow:accent`, `arrow:link`, `arrow-dashed`, `arrow:link-dashed`, or an icon name.
 
+## Flow mode — numbered, colored flows
+
+Turn it on when requests move through the system in an order the reader should follow (sign in → get a key →
+call the model). Leave it off for diagrams that show structure only (network topology, before/after, layers):
+numbers on a diagram with no order are noise. Working example: `scripts/pygen/spec_flow_example.py`.
+
+1. **Flows.** `c.flow(key, title, color)` once per route, color from `FLOW_COLORS` (blue, green, orange, purple,
+   magenta). Draw its connectors with `c.path(d, flow=key)`: thick, in that color. Connectors that belong to no
+   flow stay thin and gray. Keep to five flows or fewer.
+2. **Steps.** `c.step(n, flow=key, title=True)` puts a numbered badge on the flow's line. Numbers give the reading
+   order across the whole diagram (1..N, nine at most); the color says which flow a step is in.
+3. **Where the step text goes.** Beside the badge (`title=`, `side=`) when there are few steps; a row under the
+   picture (`c.steps_key(x, y)`); or outside the picture (`build.py --steps` writes `<slug>-<lang>.steps.txt`) for
+   the slide's own text box.
+4. **Drop arrow labels.** The flow title and the sublabels already say it.
+5. **Slide budget.** `Canvas(..., target="slide")` draws names 18 · sublabels 16 · labels 15, and `check()` reports
+   a canvas over 1440 x 630: beyond that, names land under 12 pt on a titled 16:9 slide.
+6. **Borderless nodes.** `c.tile(cx, y, ...)` (icon above) is about 20% narrower than a boxed node and about 1.7x
+   taller: use it for the main path. `c.bare(x, y, ...)` (icon left) is as wide as a boxed node but only as tall as
+   its icon: use it for supporting services and background workers. Both return the `Box` that connectors attach to.
+7. **Fan out without crossing.** Flows leaving one node attach 12 px apart; the flow that turns away first takes
+   the attach point nearest the turn.
+
 ## API (Canvas)
 
 | Call | Draws | Notes |
 |---|---|---|
+| `Canvas(w,h,slug,title,desc,lang,target="doc")` | One diagram | `target="slide"`: larger type and the slide-size check (Flow mode step 5) |
 | `zone(x,y,w,h,label,kind="generic",icon=None)` | Group container | `kind` from step 4; unknown kind raises |
 | `node(x,y,w,h,name,sub=None,icon=None,kind="step",tag=None)` | Block node | `name` may be a 2-item list for two lines; `tag` is a 10px eyebrow (module number), no width check |
 | `stack(x,y,w,h,name,...,depth=2)` | Node with ghost outlines | Replicas, workers |
+| `tile(cx,y,name,sub=None,icon=None,*,size=48,focal=False)` | Borderless node, icon above | Returns the `Box` (`left` `right` `top` `bottom` `cx` `cy`) connectors attach to; space neighbours with `tile_w()` |
+| `bare(x,y,name,sub=None,icon=None,*,size=36)` | Borderless node, icon left | Returns a `Box`; width from `bare_w()` |
 | `decision(cx,cy,w,h,text)` | Flowchart diamond | |
 | `lifeline(x,y1,y2)` | Sequence lifeline | Pair with `hline` messages + `label` |
-| `path(d,style="default",dashed=False,head=True)` | Connector | `style`: `default` `accent` `link` `soft`; dashed = optional / async / return |
+| `path(d,style="default",dashed=False,head=True,flow=None)` | Connector | `style`: `default` `accent` `link` `soft`; dashed = optional / async / return; `flow=key` draws it thick in that flow's color |
+| `flow(key,title,color="blue")` | Declares a flow | `color`: a `FLOW_COLORS` name or `#RRGGBB` |
+| `step(n,x=None,y=None,*,flow,title=False,side="right",desc=None)` | Numbered badge on a flow | On a straight run of that flow; no `x, y` = middle of its first straight run; `title=True` writes the flow title |
+| `steps_key(x,y)` · `steps_text()` | Step list in the picture · as text | Optional; `build.py --steps` writes the text to a file |
 | `hline(x1,y,x2)` `vline(x,y1,y2)` `L_hv` `L_vh` `elbow_hvh(x1,y1,x2,y2,mid=)` `elbow_vhv(...)` | Path strings | All orthogonal, r=8 arcs |
 | `label(x,y,text,*,anchor="middle")` | Arrow label on an opaque mask | `y` is the baseline; `size=`/`color=` keyword-only; `\n` for two lines |
 | `note(x,y,text,anchor="middle")` | Mono annotation above nodes | |
@@ -111,7 +140,7 @@ The spec owns the text budget: one name line (or two via a list) plus one short 
 caveats go in the document prose or a table, not in the box. Keep AWS service names in English in both languages.
 
 **WARN policy.** `build.py` prints one `WARN` line per violation and, with `--strict`, exits 1. Zero WARNs before
-export. Two families:
+export. Four families:
 
 - `WARN name|sub [slug-lang] '<text>' needs w>=N`: a label wider than its box. Widen to the printed width, shorten
   the text, or drop the sublabel. The estimate has no font metrics, so a sublabel flagged by ≤10px may render
@@ -120,6 +149,11 @@ export. Two families:
   on a zone's badge row (`y < zone.y + 36`); a node or zone runs into a declared legend strip (`> h - 60`, only when `legend()` was called); an arrow endpoint
   touches nothing (no node edge, zone edge, lifeline, or other connector). Each message names the element and the
   coordinate to change.
+- `WARN flow [slug-lang] ...`: step numbers do not run 1..N; a flow has no connector or no badge; a badge is not on a
+  straight run of its own flow; a badge covers another connector; a badge or its title overlaps a node (icon or
+  label) or another badge or title; a custom flow color leaves white badge numbers under 4.5:1.
+- `WARN size [slug-lang] ...` (only with `target="slide"`): the canvas is over 1440 x 630, so names land under 12 pt
+  on a titled 16:9 slide. The message says whether width or height is the limit.
 
 ## Common mistakes
 
@@ -133,4 +167,7 @@ export. Two families:
 | `TypeError` on `label(...)` | `anchor`, `size`, `color` are keyword-only: `label(x, y, "TEXT", anchor="start")` |
 | Two arrows merge into one stroke | Different `mid=` for each `elbow_*`, or fan the attach points along the edge |
 | Legend overlaps the diagram (only if you declared one) | Increase canvas `h`; the strip is anchored at `h - 40`, content must end by `h - 60` |
+| `WARN flow ... covers another connector` | Slide the badge along its own line until it is clear, or move the other line |
+| `WARN flow ... title of step N overlaps node` | Put the title on another side, or move the badge to a run with open canvas beside it |
+| `WARN size ... names land at N pt` | Too wide or too tall for a slide: `tile()` for the main path, `bare()` rows for the rest, no arrow labels. Do not shrink type |
 | `WARN layout ... straddles zone` | Nodes are fully inside or fully outside a zone; an actor outside AWS goes left of the `cloud` zone, not on its border |

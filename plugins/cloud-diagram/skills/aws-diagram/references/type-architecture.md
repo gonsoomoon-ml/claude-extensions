@@ -67,6 +67,19 @@ Rules:
 - Max 3 zones per diagram. More and it reads like a swimlane (use that type instead).
 - Dark mode: swap `rgba(35,47,62,…)` → `rgba(255,255,255,…)` same opacities; label mask fill = `paper` (dark).
 
+## Flow mode — when the reader should follow an order
+
+If the diagram answers "what happens, in what order" (a request path, a login, a pipeline run), number it:
+one color per flow, a numbered badge on each step, a short bold title beside the badge. If it only shows
+structure (topology, tiers, before/after), leave the numbers out.
+
+- Numbers give the reading order (1..N, nine at most). Color groups steps into flows (five at most).
+- Flow connectors are thick and colored; everything else stays thin and gray.
+- Badges sit on a straight run of their own line, clear of other lines and of node labels.
+- With numbered steps, drop the arrow labels.
+
+Use the generator: `references/python-generator.md` § Flow mode.
+
 ## Anti-patterns
 - Every box in coral ("this is important too") — hierarchy collapses.
 - Bidirectional arrow when one direction is obvious from context.
@@ -75,3 +88,4 @@ Rules:
 ## Examples
 - `assets/example-architecture.svg` — minimal light
 - `assets/example-architecture-dark.svg` — minimal dark
+- `assets/example-architecture-flow.svg` — flow mode: three numbered, colored flows at the slide type ramp
