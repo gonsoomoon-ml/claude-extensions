@@ -63,7 +63,8 @@ Every diagram is built the same way. Follow the steps in order; the numbers are 
    `region` (dashed), `vpc`, `public` / `private` subnet, `ec2` (instance contents), `greengrass`, `server`,
    `corporate` (on-prem), `autoscaling`. A *service* or a *cluster* is not a group: draw EKS, CloudFront, or a
    team as `kind="generic"` with `icon="EKS"` in the eyebrow, or as a node. Zone padding: 40px top (badge row),
-   24px sides and bottom.
+   24px sides and bottom. Every zone border is a solid, opaque line at the canvas border weight (1 px; 2 px with
+   `target="slide"`): an AWS group in its identity color, a generic zone in gray `#7D8998` or `color="#RRGGBB"`.
 5. **Arrows attach to edges.** Compute endpoints from the nodes, never by eye: right edge `(x + w, y + h/2)`, left
    edge `(x, y + h/2)`, bottom `(x + w/2, y + h)`, top `(x + w/2, y)`. Two arrows on one edge sit ≥12px apart
    (`y + h/3`, `y + 2h/3`). Paths: `hline`/`vline` when endpoints share an axis, `L_hv`/`L_vh` for one bend,
@@ -98,6 +99,8 @@ numbers on a diagram with no order are noise. Working example: `scripts/pygen/sp
 6. **Borderless nodes.** `c.tile(cx, y, ...)` (icon above) is about 20% narrower than a boxed node and about 1.7x
    taller: use it for the main path. `c.bare(x, y, ...)` (icon left) is as wide as a boxed node but only as tall as
    its icon: use it for supporting services and background workers. Both return the `Box` that connectors attach to.
+   An AWS service icon is a filled square and reads as a box. A monochrome icon (a pod, a server) is an outline:
+   give it `plate=True`, a bordered square behind the icon, so no node is left without a border.
 7. **Fan out without crossing.** Flows leaving one node attach 12 px apart; the flow that turns away first takes
    the attach point nearest the turn.
 
@@ -106,11 +109,11 @@ numbers on a diagram with no order are noise. Working example: `scripts/pygen/sp
 | Call | Draws | Notes |
 |---|---|---|
 | `Canvas(w,h,slug,title,desc,lang,target="doc")` | One diagram | `target="slide"`: larger type and the slide-size check (Flow mode step 5) |
-| `zone(x,y,w,h,label,kind="generic",icon=None)` | Group container | `kind` from step 4; unknown kind raises |
+| `zone(x,y,w,h,label,kind="generic",icon=None,color=None)` | Group container | `kind` from step 4; unknown kind raises. `color="#RRGGBB"`: border of a generic zone (an AWS group keeps its own) |
 | `node(x,y,w,h,name,sub=None,icon=None,kind="step",tag=None)` | Block node | `name` may be a 2-item list for two lines; `tag` is a 10px eyebrow (module number), no width check |
 | `stack(x,y,w,h,name,...,depth=2)` | Node with ghost outlines | Replicas, workers |
-| `tile(cx,y,name,sub=None,icon=None,*,size=48,focal=False)` | Borderless node, icon above | Returns the `Box` (`left` `right` `top` `bottom` `cx` `cy`) connectors attach to; space neighbours with `tile_w()` |
-| `bare(x,y,name,sub=None,icon=None,*,size=36)` | Borderless node, icon left | Returns a `Box`; width from `bare_w()` |
+| `tile(cx,y,name,sub=None,icon=None,*,size=48,focal=False,plate=False)` | Borderless node, icon above | `plate=True`: bordered square behind a monochrome icon. Returns the `Box` (`left` `right` `top` `bottom` `cx` `cy`) connectors attach to; space neighbours with `tile_w()` |
+| `bare(x,y,name,sub=None,icon=None,*,size=36,plate=False)` | Borderless node, icon left | `plate=True` as for `tile()`. Returns a `Box`; width from `bare_w(..., plate=True)` |
 | `decision(cx,cy,w,h,text)` | Flowchart diamond | |
 | `lifeline(x,y1,y2)` | Sequence lifeline | Pair with `hline` messages + `label` |
 | `path(d,style="default",dashed=False,head=True,flow=None)` | Connector | `style`: `default` `accent` `link` `soft`; dashed = optional / async / return; `flow=key` draws it thick in that flow's color |

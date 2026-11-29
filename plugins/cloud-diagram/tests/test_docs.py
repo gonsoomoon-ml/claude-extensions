@@ -64,7 +64,7 @@ import json
 def test_manifests_at_2_4_0():
     for p in (PLUGIN / "plugin.json", PLUGIN / ".claude-plugin" / "plugin.json"):
         data = json.loads(read(p))
-        assert data["version"] == "2.4.0", p
+        assert data["version"] == "2.4.1", p
         assert "HTML" not in data["description"], p
 
 

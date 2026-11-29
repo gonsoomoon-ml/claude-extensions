@@ -578,7 +578,8 @@ layout, and remove the Mermaid source once the PNG is in place.
 
 **Flow mode.** When requests move through the system in an order the reader should follow, number the diagram:
 `flow()` gives each route a color, `step()` puts numbered badges on its line, and `Canvas(..., target="slide")` with the
-borderless `tile()` / `bare()` nodes keeps names at 12 pt or larger on a titled slide. Flow colors are the one exception
+borderless `tile()` / `bare()` nodes keeps names at 12 pt or larger on a titled slide. Every box still shows a border:
+zone borders are solid and 2 px on a slide, and `plate=True` boxes a monochrome icon such as a pod. Flow colors are the one exception
 to the single-accent rule: they say which flow a connector belongs to. Leave flow mode off for diagrams that show
 structure only.
 

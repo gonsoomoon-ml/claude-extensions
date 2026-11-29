@@ -59,6 +59,16 @@ NAME_SIZE = 16; SUB_SIZE = 15; LABEL_SIZE = 14; TAG_SIZE = 10; ZONE_SIZE = 14; L
 ARROW = {"default": (MUTED, "arrow"), "accent": (ACCENT, "arrow-accent"), "link": (LINK, "arrow-link"), "soft": (SOFT, "arrow-soft")}
 # Type ramp per target: (name, sublabel, arrow label, zone title). "slide" = a picture placed on a titled 16:9 slide.
 RAMP = {"doc": (NAME_SIZE, SUB_SIZE, LABEL_SIZE, ZONE_SIZE), "slide": (18, 16, 15, 15)}
+# Border weight per target, in px: zone borders, boxed nodes and icon plates all use it. A slide picture is shown
+# at about 0.7 pt per px (a 1400 px canvas across 960 pt), so a 1 px border lands under 0.7 pt and reads as weak
+# or missing; 2 px lands at about 1.4 pt, the weight of the group borders in the AWS architecture deck.
+BORDER = {"doc": 1, "slide": 2}
+PLATE_STROKE = INK        # border of the square plate=True draws behind a monochrome icon
+# Connector weight per target, px: (flow, dashed flow, structural, dashed structural), and the flow arrowhead (length,
+# width). On a slide the flows stay clearly heavier than the 2 px borders they run beside, and the structural
+# connectors do not thin out to a hairline.
+LINE = {"doc": (2.5, 2, 1.2, 1.0), "slide": (3.5, 3, 1.6, 1.4)}
+FLOW_HEAD = {"doc": (12, 10), "slide": (15, 12)}
 SLIDE_AREA = (960, 420)   # pt left for the picture on a 960 x 540 pt slide once the title has its band
 SLIDE_MIN_PT = 12         # node names must land at this size or larger
 # Flow colors: one per flow, shared by its connectors and its step badges. Each keeps a white badge number at
@@ -195,9 +205,9 @@ def tile_w(name: str, sub: str | None = None, size: int = 48, name_size: int = N
     return math.ceil(max(size, text_w(name, name_size), text_w(sub, sub_size) if sub else 0))
 
 
-def bare_w(name: str, sub: str | None = None, size: int = 36, name_size: int = NAME_SIZE, sub_size: int = SUB_SIZE) -> int:
-    """Width a bare() needs: icon + 10 px gap + its widest text line."""
-    return size + 10 + math.ceil(max(text_w(name, name_size), text_w(sub, sub_size) if sub else 0))
+def bare_w(name: str, sub: str | None = None, size: int = 36, name_size: int = NAME_SIZE, sub_size: int = SUB_SIZE, plate: bool = False) -> int:
+    """Width a bare() needs: icon + 10 px gap + its widest text line (plate=True: the text starts ATTACH_PAD further right)."""
+    return size + 10 + (ATTACH_PAD if plate else 0) + math.ceil(max(text_w(name, name_size), text_w(sub, sub_size) if sub else 0))
 
 
 _svg_cache: dict[str, tuple[str, float]] = {}
@@ -334,6 +344,7 @@ class Canvas:
             raise ValueError(f"unknown target '{target}'. Use one of {sorted(RAMP)}")
         self.w, self.h, self.slug, self.title, self.desc, self.lang, self.target = w, h, slug, title, desc, lang, target
         self.name_size, self.sub_size, self.label_size, self.zone_size = RAMP[target]
+        self.border_w = BORDER[target]; self.line_w = LINE[target]
         self.zones: list[str] = []; self.arrows: list[str] = []; self.nodes: list[str] = []
         self.labels: list[str] = []; self.overlay: list[str] = []; self.legend_items: list = []
         self._rects: list[tuple] = []; self._zrects: list[tuple] = []; self._ends: list[tuple] = []; self._lifelines: list[float] = []
@@ -344,28 +355,34 @@ class Canvas:
         self._key_end = 0.0                                    # right end of the steps_key() row, if drawn
 
     # ---- zones -----------------------------------------------------------
-    def zone(self, x, y, w, h, label: str | None = None, kind: str = "generic", icon: str | None = None):
-        """AWS group container (kind in GROUP: cloud/vpc/public/private/ec2/...) or kind="generic" (quiet box,
-        optional icon) for any other grouping such as a cluster, a service, a team, or a phase."""
+    def zone(self, x, y, w, h, label: str | None = None, kind: str = "generic", icon: str | None = None, color: str | None = None):
+        """AWS group container (kind in GROUP: cloud/vpc/public/private/ec2/...) or kind="generic" (rounded box,
+        optional icon) for any other grouping such as a cluster, a service, a team, or a phase. Every zone has a
+        solid, opaque border at the canvas border weight. A generic zone's border is the neutral gray of the AWS
+        generic group, or color="#RRGGBB"; an AWS group keeps its identity color."""
         if kind != "generic" and kind not in GROUP:
             raise KeyError(f"unknown zone kind '{kind}'. Use one of {sorted(GROUP)} or 'generic'")
-        self._zrects.append((x, y, w, h, label or kind))
+        if color is not None:
+            if kind != "generic":
+                raise ValueError(f"zone kind '{kind}' keeps its identity border color; color= is for kind='generic'")
+            if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
+                raise ValueError(f"zone border color '{color}' is not #RRGGBB")
+        self._zrects.append((x, y, w, h, label or kind)); bw = self.border_w
         if kind in GROUP:
             border, dash, _ = GROUP[kind]
-            dsh = f' stroke-dasharray="{dash}"' if dash else ""
-            self.zones.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="none" stroke="{border}" stroke-width="1"{dsh}/>')
+            dsh = f' stroke-dasharray="{dash if bw == 1 else f"{4 * bw},{3 * bw}"}"' if dash else ""
+            self.zones.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="none" stroke="{border}" stroke-width="{bw}"{dsh}/>')
             self.zones.append(group_badge(kind, x, y, 28))
             if label:
                 self.zones.append(f'<text x="{x+36}" y="{y+19}" fill="{INK}" font-size="{self.zone_size}" font-weight="600" font-family="{SANS}">{esc(label)}</text>')
         else:
-            self.zones.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="rgba(35,47,62,0.02)" stroke="rgba(35,47,62,0.12)" stroke-width="0.8"/>')
+            self.zones.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="rgba(35,47,62,0.02)" stroke="{color or SOFT}" stroke-width="{bw}"/>')
             lx = x + 12
             if icon:
                 self.zones.append(_icon(icon, x + 8, y + 6, 24, MUTED)); lx = x + 40
             if label:
                 self.zones.append(f'<text x="{lx}" y="{y+21}" fill="{INK}" font-size="{self.zone_size}" font-weight="600" font-family="{SANS}">{esc(label)}</text>')
 
-    # ---- arrows ----------------------------------------------------------
     def flow(self, key: str, title: str, color: str = "blue"):
         """Declare a flow: one named, colored route through the diagram (sign in, call the model, ...).
         Draw its connectors with path(d, flow=key) and number them with step(n, flow=key).
@@ -385,12 +402,12 @@ class Canvas:
             if flow not in self.flows:
                 raise KeyError(f"unknown flow '{flow}'. Declare it first: c.flow('{flow}', title, color)")
             _, color, num = self.flows[flow]; self._flow_lines.setdefault(flow, []).append(pl)
-            sw = width or (2 if dashed else 2.5)
-            dash = ' stroke-dasharray="7,5"' if dashed else ""
+            sw = width or self.line_w[1 if dashed else 0]
+            dash = f' stroke-dasharray="{"7,5" if self.target == "doc" else "10,7"}"' if dashed else ""
             mk = f' marker-end="url(#flow-{num})"' if head else ""
             self.arrows.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{dash}{mk}/>'); return
         color, marker = ARROW[style]
-        sw = width or (1.0 if dashed else 1.2)
+        sw = width or self.line_w[3 if dashed else 2]
         dash = ' stroke-dasharray="5,4"' if dashed else ""
         mk = f' marker-end="url(#{marker})"' if head else ""
         self.arrows.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{dash}{mk}/>')
@@ -419,7 +436,7 @@ class Canvas:
         dsh = f' stroke-dasharray="{dash}"' if dash else ""
         name_size = name_size or self.name_size
         p = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{PAPER}"/>',
-             f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1"{dsh}/>']
+             f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="{self.border_w}"{dsh}/>']
         ss = sub_size or self.sub_size
         names = name if isinstance(name, list) else [name]
         block = len(names) * (name_size + 4) + ((ss + 4) if sub else 0) + ((TAG_SIZE + 4) if tag else 0)
@@ -442,40 +459,50 @@ class Canvas:
             p.append(f'<text x="{tx:.0f}" y="{by + (len(names)-1)*(name_size+4) + ss + 5:.0f}" fill="{MUTED}" font-size="{ss}" font-family="{SANS}" text-anchor="{anchor}">{esc(sub)}</text>')
         self.nodes.append("\n".join(p))
 
-    def tile(self, cx, y, name: str, sub: str | None = None, icon: str | None = None, *, size: int = 48, focal: bool = False) -> Box:
+    def _plate(self, x: float, y: float, side: float, focal: bool) -> str:
+        """The bordered square behind a borderless node's icon: accent for the focal node, ink for plate=True."""
+        fill, stroke = KIND["focal"][:2] if focal else (PAPER, PLATE_STROKE)
+        sw = max(1.5, self.border_w) if focal else self.border_w
+        under = f'<rect x="{x:g}" y="{y:g}" width="{side:g}" height="{side:g}" rx="10" fill="{PAPER}"/>' if focal else ""
+        return under + f'<rect x="{x:g}" y="{y:g}" width="{side:g}" height="{side:g}" rx="10" fill="{fill}" stroke="{stroke}" stroke-width="{sw:g}"/>'
+
+    def tile(self, cx, y, name: str, sub: str | None = None, icon: str | None = None, *, size: int = 48, focal: bool = False, plate: bool = False) -> Box:
         """Borderless node, icon above and text below, centred on `cx` with the icon's top at `y`.
         Narrower than node() (width = tile_w()), taller (icon + two text lines): use it for the main path of a
-        slide diagram. focal=True puts the accent plate behind the icon. Returns the Box connectors attach to
-        (the icon plus ATTACH_PAD); the text hangs below it, so run connectors left/right/top, not from the bottom."""
+        slide diagram. An AWS service icon is a filled square and needs no box. A monochrome icon (a pod, a server)
+        is an outline: plate=True draws a bordered square behind it, ATTACH_PAD outside the icon, so it reads as a
+        box too. focal=True draws that square in the accent instead. Returns the Box connectors attach to (the icon
+        plus ATTACH_PAD = the plate's edges); the text hangs below it, so run connectors left/right/top, not from
+        the bottom."""
         ns, ss = self.name_size, self.sub_size
-        w = tile_w(name, sub, size, ns, ss); half = size / 2
+        w = tile_w(name, sub, size, ns, ss); half = size / 2; boxed = focal or plate
         box = Box(*map(_num, (cx - half - ATTACH_PAD, cx + half + ATTACH_PAD, y, y + size, cx, y + half)))
-        name_y = y + size + ns + 6; sub_y = name_y + ss + 5
+        name_y = y + size + ns + 6; sub_y = name_y + ss + 5   # the same baseline with or without a plate: labels of one row line up
         self._rects.append((box.left, y, box.right - box.left, size, name))
-        self._boxes.append((cx - w / 2, y, w, (sub_y if sub else name_y) + 4 - y, name))
+        top = y - ATTACH_PAD if boxed else y; left = min(cx - w / 2, box.left) if boxed else cx - w / 2
+        self._boxes.append((left, top, max(w, box.right - box.left) if boxed else w, (sub_y if sub else name_y) + 4 - top, name))
         p = []
-        if focal:
-            fill, stroke, _ = KIND["focal"]
-            p.append(f'<rect x="{box.left:g}" y="{y - ATTACH_PAD:g}" width="{size + 2 * ATTACH_PAD}" height="{size + 2 * ATTACH_PAD}" rx="10" fill="{PAPER}"/>'
-                     f'<rect x="{box.left:g}" y="{y - ATTACH_PAD:g}" width="{size + 2 * ATTACH_PAD}" height="{size + 2 * ATTACH_PAD}" rx="10" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>')
+        if boxed: p.append(self._plate(box.left, y - ATTACH_PAD, size + 2 * ATTACH_PAD, focal))
         if icon: p.append(_icon(icon, _num(cx - half), y, size))
         p.append(f'<text x="{cx:g}" y="{name_y:g}" fill="{INK}" font-size="{ns}" font-weight="600" font-family="{SANS}" text-anchor="middle">{esc(name)}</text>')
         if sub: p.append(f'<text x="{cx:g}" y="{sub_y:g}" fill="{MUTED}" font-size="{ss}" font-family="{SANS}" text-anchor="middle">{esc(sub)}</text>')
         self.nodes.append("\n".join(p)); return box
 
-    def bare(self, x, y, name: str, sub: str | None = None, icon: str | None = None, *, size: int = 36) -> Box:
+    def bare(self, x, y, name: str, sub: str | None = None, icon: str | None = None, *, size: int = 36, plate: bool = False) -> Box:
         """Borderless node, icon left and text right; (x, y) is the icon's top-left. As wide as node() but only
-        `size` tall: use it for supporting services in a row and for background workers. Returns the Box
-        connectors attach to (icon and text plus ATTACH_PAD)."""
-        ns, ss = self.name_size, self.sub_size
-        w = bare_w(name, sub, size, ns, ss)
+        `size` tall: use it for supporting services in a row and for background workers. plate=True draws a
+        bordered square behind a monochrome icon (see tile()) and starts the text ATTACH_PAD further right.
+        Returns the Box connectors attach to (icon and text plus ATTACH_PAD)."""
+        ns, ss = self.name_size, self.sub_size; pad = ATTACH_PAD if plate else 0
+        w = bare_w(name, sub, size, ns, ss, plate)
         box = Box(*map(_num, (x - ATTACH_PAD, x + w + ATTACH_PAD, y, y + size, x + w / 2, y + size / 2)))
         block = ns + ((ss + 5) if sub else 0)
-        name_y = y + size / 2 - block / 2 + ns - 2; top = min(y, name_y - ns); bottom = max(y + size, name_y + ((ss + 5) if sub else 0) + 4)
+        name_y = y + size / 2 - block / 2 + ns - 2; top = min(y - pad, name_y - ns); bottom = max(y + size + pad, name_y + ((ss + 5) if sub else 0) + 4)
         self._rects.append((box.left, y, box.right - box.left, size, name))
-        self._boxes.append((x, top, w, bottom - top, name))
-        p = [_icon(icon, x, y, size)] if icon else []
-        tx = x + size + 10
+        self._boxes.append((x - pad, top, w + pad, bottom - top, name))
+        p = [self._plate(x - pad, y - pad, size + 2 * pad, False)] if plate else []
+        if icon: p.append(_icon(icon, x, y, size))
+        tx = x + size + 10 + pad
         p.append(f'<text x="{tx:g}" y="{name_y:g}" fill="{INK}" font-size="{ns}" font-weight="600" font-family="{SANS}">{esc(name)}</text>')
         if sub: p.append(f'<text x="{tx:g}" y="{name_y + ss + 5:g}" fill="{MUTED}" font-size="{ss}" font-family="{SANS}">{esc(sub)}</text>')
         self.nodes.append("\n".join(p)); return box
@@ -492,7 +519,7 @@ class Canvas:
         fill, stroke, _ = KIND[kind]
         self._rects.append((cx - w / 2, cy - h / 2, w, h, text)); self._boxes.append(self._rects[-1])
         pts = f"{cx},{cy-h/2} {cx+w/2},{cy} {cx},{cy+h/2} {cx-w/2},{cy}"
-        self.nodes.append(f'<polygon points="{pts}" fill="{PAPER}"/><polygon points="{pts}" fill="{fill}" stroke="{stroke}" stroke-width="1"/>')
+        self.nodes.append(f'<polygon points="{pts}" fill="{PAPER}"/><polygon points="{pts}" fill="{fill}" stroke="{stroke}" stroke-width="{self.border_w}"/>')
         self.nodes.append(f'<text x="{cx}" y="{cy+4}" fill="{INK}" font-size="12" font-family="{MONO}" text-anchor="middle">{esc(text)}</text>')
 
     def lifeline(self, x, y1, y2):
@@ -720,7 +747,8 @@ class Canvas:
                 legend.append(f'<text x="{lx+24}" y="{ly+3}" fill="{MUTED}" font-size="{LEGEND_SIZE}" font-family="{SANS}">{esc(text)}</text>')
                 lx += 24 + text_w(text, LEGEND_SIZE) * 1.1 + 32
         body = "\n".join(self.zones + self.arrows + self.labels + self.nodes + self.overlay + legend)
-        flow_markers = "".join(f'\n    <marker id="flow-{num}" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto"><polygon points="0 0, 12 5, 0 10" fill="{color}"/></marker>'
+        hl, hw = FLOW_HEAD[self.target]
+        flow_markers = "".join(f'\n    <marker id="flow-{num}" markerUnits="userSpaceOnUse" markerWidth="{hl}" markerHeight="{hw}" refX="{hl - 1}" refY="{hw / 2:g}" orient="auto"><polygon points="0 0, {hl} {hw / 2:g}, 0 {hw}" fill="{color}"/></marker>'
                                for _, color, num in self.flows.values())
         return f'''<?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 {self.w} {self.h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="{self.slug}-title {self.slug}-desc">
@@ -751,7 +779,8 @@ if __name__ == "__main__":  # python3 awsdiag.py → catalogue of names a spec m
     print("node kinds :", " ".join(KIND))
     print("zone kinds :", " ".join(GROUP), "generic")
     print("arrow style:", " ".join(ARROW))
-    print("node styles: node (boxed) | tile (icon above, borderless) | bare (icon left, borderless)")
+    print("node styles: node (boxed) | tile (icon above, borderless) | bare (icon left, borderless); plate=True boxes a monochrome icon (pod, server)")
+    print("border weight:", " ".join(f"{k} {v} px" for k, v in BORDER.items()), "(zone borders, boxed nodes, icon plates; every zone border is solid and opaque)")
     print("targets    :", " ".join(RAMP), "(slide = larger type + a check that names land at >= 12 pt on a titled 16:9 slide)")
     print("flow colors:", " ".join(FLOW_COLORS), "(or #RRGGBB; check() verifies white badge numbers stay readable)")
     print("legend keys (opt-in, only when the reader asks for a key): <node kind> | arrow | arrow:<style> | arrow-dashed | arrow:<style>-dashed | <icon name>")

@@ -153,6 +153,7 @@ hi-space 의 [hi-aws-skills](https://github.com/hi-space/hi-aws-skills) `plugins
 - 계보: [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 2.3.2 → [masangbeom/aws-diagram-design](https://github.com/masangbeom/aws-diagram-design) 1.2.0(AWS 브랜드 스킨) → hi-aws-skills(Python 생성기 `scripts/pygen/` 추가) → 이 저장소
 - 2.3.0 (2026-11-28): 원본 그대로 가져와 이름만 바꿨습니다.
 - 2.4.0 (2026-11-28): 흐름 모드를 넣었습니다. 흐름마다 색을 주고 번호 배지로 순서를 보여 주며, 장에 넣을 그림은 상자 이름이 12pt 이상인지 검사합니다. 테두리 없는 상자 두 가지(아이콘 위, 아이콘 왼쪽)도 함께 넣었습니다.
+- 2.4.1 (2026-11-29): 모든 상자에 또렷한 테두리를 줍니다. 장용 그림은 테두리 2px, 일반 영역 테두리는 불투명 실선, 선으로만 된 아이콘에는 `plate=True`로 테두리 상자를 붙입니다.
 
 ## 라이선스
 
