@@ -15,6 +15,7 @@ Budgets exclude the sources footer (text at the 16 px floor). `scripts/lint.py` 
 
 - Numbers are the point (you measured, counted, timed) → **B**.
 - A system has 6–10 components and the readers are mixed → **A**.
+- A short claim that two flows differ in shape (a line that ends against a loop) → **A with a headline** (the variant below). With a real case as evidence and notes under each side, use **C**.
 - You are arguing "when X, when Y" and have a real case → **C**.
 - You hold your framework up against someone else's new rules or a standard, and the reader knows neither → **D**. C assumes the reader already knows both sides.
 - None of these → keep C's band grammar (context → headline → shapes → case → takeaway) and change the shapes.
@@ -33,6 +34,12 @@ Rules that make it work:
 - Keep Latin names short enough for a 140 px box at 20 px ("Bedrock", not "Amazon Bedrock").
 - Landscape shows at the same feed width as portrait, so scale the small type up (the template overrides `--fs-small/--fs-source/--fs-label`).
 - Dense is acceptable here; this scheme is meant to be opened and read.
+
+Variant, a claim over two flows (first used on the third post, 2026-11-29):
+- The title row becomes a context line (who claimed it, when) and the claim as a headline: `.headline.question`, two lines at most. The headline is the only large accent text, and it is the line the post body ends on.
+- The panels drop from 560 to 430 px high and hold four or five boxes each: the same top row on both sides, and a bottom row that differs in shape (one wide flat block against a loop of accent boxes). The panel titles name the two sides.
+- Under the panels, one line says the image was drawn this way or sends the reader to the body for links; the source title sits below it as the caption.
+- Budget stays at 400 characters. On a phone this page shows 390 × 260, so only the headline and the two shapes read before a tap.
 
 ## B · data cards: a question answered by a measured number
 

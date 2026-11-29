@@ -1,6 +1,6 @@
 ---
 name: infographic-mindset
-description: Rules for a single feed-post infographic (LinkedIn or similar) that survives blurring and reposting — one message, one structure drawn as shapes, a body-text budget, a 16 px floor at feed width, one accent, and a line-by-line wording read (every name defined before it is used, titles and verdicts as sentences with a subject, positive wording, evidence beside each verdict) — plus four design schemes taken from finished post images (two-panel concept/system map, question + measured cards + bars, tension headline + structure compare + case, two definition panels + one framework mapped onto the other) and how the image and the post body divide the work. Use when deciding whether a post needs an image, what goes in it, why a draft image reads as a wall of text, or why readers stumble over its words; pair with infographic-build to produce the PNG.
+description: Rules for a single feed-post infographic (LinkedIn or similar) that survives blurring and reposting — one message, one structure drawn as shapes, a body-text budget, a 16 px floor at feed width, one accent with accent text only at large sizes, a second look at phone size, alt text, and a line-by-line wording read (every name defined before it is used, titles and verdicts as sentences with a subject, positive wording, evidence beside each verdict) — plus four design schemes taken from finished post images (two-panel concept/system map, question + measured cards + bars, tension headline + structure compare + case, two definition panels + one framework mapped onto the other) and how the image and the post body divide the work. Use when deciding whether a post needs an image, what goes in it, why a draft image reads as a wall of text, or why readers stumble over its words; pair with infographic-build to produce the PNG.
 ---
 
 # Infographic Mindset
@@ -13,6 +13,8 @@ An infographic is the part of the post that survives when the text is cut. The f
 2. **Blur test** — cover the text. The shapes must still differ: one blob vs a tree, a long bar vs a short bar, two mirrored panels. Boxes that each hold a sentence are a list, not a diagram. Label shapes with two words.
 3. **Budget test** — body text inside the scheme's budget (A 400 / B 450 / C 650 / D 950 characters, sources excluded). When content does not fit, cut content. Never grow the canvas, never shrink the type.
 
+Run the three-second test once more on the render, at phone size (`render.py --phone`). A phone feed shows a 1080-wide page about 390 px wide, so 30 px type lands near 11 px and the 16 px floor near 6 px. The message line and the shapes must read at that size; the small labels are for the reader who taps the image open. A portrait page also fills almost twice the screen of a landscape one (390 × 488 against 390 × 260), which is one more reason landscape is kept for the two-panel scheme.
+
 The tests catch a wall of text. They do not catch a word nobody can place: that is the read below.
 
 ## Canvas and type are fixed by the feed, not by the content
@@ -21,6 +23,7 @@ The tests catch a wall of text. They do not catch a word nobody can place: that 
 - Type floor **16 px at 1080-width equivalent**: an 1800-wide canvas needs 27 px for the same legibility. `lint.py` normalizes.
 - All text near-black. Hierarchy comes from size and weight, never from gray.
 - One accent family for stroke, fill, key number and headline. Neutrals do everything else. No second shade typed by hand.
+- Accent-colored text only at large sizes: 24 px, or 19 px bold, at 1080 width. The accent reaches about 3.1 to 3.9:1 against the page, a card or an accent box, short of the 4.5:1 that small text needs (WCAG 1.4.3; large text needs 3:1). A small label inside an accent box is near-black: the box carries the accent. `lint.py` → *contrast*.
 
 ## Pick a scheme, then mock it up
 
@@ -28,6 +31,7 @@ The tests catch a wall of text. They do not catch a word nobody can place: that 
 |---|---|
 | numbers you measured | **B · data cards** |
 | an architecture that mixed readers must recognize | **A · two-panel** |
+| a short claim that two flows differ in shape | **A · two-panel**, with the claim as a headline |
 | a position comparing two approaches, with a case | **C · structure compare** |
 | your framework mapped onto someone else's, when the reader knows neither | **D · define + map** |
 
@@ -61,6 +65,14 @@ How the two divide the work (the posts this plugin came from both did it this wa
 - The first lines of the body are the feed preview. Put the surprising fact there, never a pointer such as "see the left of the image".
 - An image cannot hold a link. One line in the image sends the reader to the body for it ("코드와 수치는 블로그에 · 링크는 본문").
 
+## Alt text: the image for a reader who cannot see it
+
+A screen reader speaks the alt text in place of the image, and it shows when the image fails to load. Write it with the mockup, as one or two sentences: the message, then what the shapes show. Leave the lists, numbers and sources to the post body, which is the long description.
+
+- 120 characters or fewer. Guides give LinkedIn's limit as 120, 256 or 300; 120 fits all of them.
+- Say what the structure is, not every word in it: "왼쪽은 그림 한 장으로 끝나고, 오른쪽은 모델이 결과를 보고 고치는 고리" tells more than the box labels read in order.
+- Keep the image's own terms, so the alt text, the image and the post body name things the same way.
+
 ## Red flags (each one came from a real draft)
 
 - "I kept the type size and absorbed the density with a taller canvas" → cut content.
@@ -71,5 +83,6 @@ How the two divide the work (the posts this plugin came from both did it this wa
 - The first line uses a name that nothing above it defines → define it there, or drop it.
 - A verdict chip with no subject ("그대로", "남는다") → write the sentence.
 - A caveat line inside the image ("판정은 저자 해석", "재측정은 다음 과제") → the post body.
+- A PNG handed over with no alt text → write `alt.txt` beside it.
 
 Dated baseline-vs-skill comparisons and the first real post review: `lessons.md`.

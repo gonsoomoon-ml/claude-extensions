@@ -83,3 +83,29 @@ Known gaps:
 - One post and one reviewer. The wording rules are that reviewer's corrections, generalized; no second post has tested them yet.
 - The 950-character budget for D comes from one image that fit the canvas at the 16 px floor. A second D image should confirm or lower it.
 - The short-last-line warning measures HTML paragraphs only. SVG text does not wrap, and a block with an explicit `<br>` is skipped as a chosen break.
+
+## 2026-11-29 · best-practice research held against the plugin, and a third post (0.3.0)
+
+A third post (scheme A with a claim headline) was built with 0.2.0. Then published guidance was read and held against the plugin: infographic guides (Visme, Piktochart), accessibility checklists (Mass.gov, UMass Dartmouth, AFB, University of Maryland), Borkin et al. 2015 on what readers recall, and LinkedIn size guides.
+
+What the research confirmed, so nothing changed: one message, the dominant line is the message, a text budget, sources in the image. Canvas guides disagree with each other; 1080 × 1350 is the most common recommendation.
+
+What it found missing, with the measurement behind each change:
+- **Text contrast.** A new lint check reads the color behind each text run and applies WCAG 1.4.3 (4.5:1, or 3:1 for text at 24 px or 18.66 px bold). All four shipped templates failed on one to three runs, seven in total: small accent-colored text at 3.15 to 3.85:1. The accent reaches 4.5:1 on none of the palette's backgrounds, so the rule became "accent text only at large sizes" instead of a second, darker accent. On a page of 15 known cases the check agreed with the expected verdict 15 times, including white text on a filled circle and text over a line. The two posts already published each fail on the one label their template had.
+- **Labels inside their boxes.** Defect 9 was checked by eye. The check measures every SVG label against the shape under it: 10 of 10 known cases, no false alarm on the four templates, the new post or the two published pages (smallest padding 6.3 px, hence the 6 px warning). A label made too long on purpose passed the old overflow check and fails this one.
+- **Alt text.** Nothing asked for it. Now a rule, pipeline step 8 and `lint.py --alt`. The 120-character limit is the smallest of the figures guides give for LinkedIn (120, 256, 300), not a number from LinkedIn's own documentation.
+- **Phone size.** `render.py --phone` writes the page 390 px wide. On the new landscape image only the headline and the two shapes read at that size; on scheme C the headline, takeaway and band titles do. The first version of the option wrote a broken image (a blank page cannot load a `file://` picture) and only opening the preview showed it.
+- **Scheme A with a claim.** The template had a subject title where the three-second test asks for a message. The variant is now in schemes.md, with `.headline.question` so the 54 px headline needs no per-page override, and defect 18 (a date span's margin opening a gap before a Korean particle).
+
+Considered and left out:
+- A rule to state the message twice in the image (Borkin: repeating the message helps recall). One study, and it pulls against the text budget.
+- A grayscale preview. The accent boxes differ from the gray ones by stroke as well as hue.
+- A check for HTML text wider than its element. base.css wraps HTML text, so the probe never fired on any page and was removed.
+- Raising the 16 px floor for phone reading (it would break every scheme's budget), multi-page carousels (another product), an author line and an icon set (no evidence found for either).
+
+Known gaps:
+- The contrast check samples the backdrop at one point, the middle of a run's first line, and does not blend translucent colors. The tokens have none.
+- Bold accent text inside an accent box is at 3.15:1, 5% over the 3:1 it needs. A palette swap can push it under; the check will say so.
+- WCAG is written for text on web pages. Applying its ratios to a picture that the feed then shrinks is this plugin's choice, not the standard's.
+- The phone preview is the page scaled down at 1× and looks softer than a real phone screen. It shows what remains, not how sharp it is.
+- Boxes that overlap and arrowheads that come loose still need a person looking at the render.
