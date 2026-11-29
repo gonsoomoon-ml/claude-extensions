@@ -6,7 +6,7 @@ Four complementary skills for building slide decks that survive critic review:
 |---|---|---|
 | **[deck-mindset](skills/deck-mindset/SKILL.md)** | Static rules | The vocabulary, hierarchy, and layouts. *What* a good slide is. |
 | **[deck-build](skills/deck-build/SKILL.md)** | Build tools | Style tokens, pptxgenjs patterns, QA loop. *How* to produce the file. |
-| **[deck-web](skills/deck-web/SKILL.md)** | Build tools | One-file HTML deck — click builds, notes, 한\|EN toggle — with capture QA and S3 + CloudFront publish. *How* to ship the deck as a link. |
+| **[deck-web](skills/deck-web/SKILL.md)** | Build tools | One-file HTML deck — click builds, notes, 한\|EN toggle, a reading view for phones — with capture QA and S3 + CloudFront publish. *How* to ship the deck as a link. |
 | **[deck-agent-team](skills/deck-agent-team/SKILL.md)** | Execution tools | Parallel critic agents + orchestrator. *How* to verify a deck against the rules. |
 
 You can use them **independently or together**. They share design intent but have no hard runtime dependency.
@@ -39,6 +39,8 @@ A second deck — 53 slides on the AWS black template (2026-09) — added templa
 The full case study lives in [skills/deck-mindset/examples/M1_case_study.md](skills/deck-mindset/examples/M1_case_study.md) — frequency data, what survived vs. didn't, and why.
 
 A third deck — 13 slides as one HTML page, Korean with an English toggle, published on CloudFront (2026-10) — added deck-web and its lessons in [skills/deck-web/reference/lessons.md](skills/deck-web/reference/lessons.md).
+
+A second web deck — 11 slides for a customer, read on a phone (2026-11) — added deck-web 0.8.0: the reading view, tap and swipe, publishing without notes, the phone and visitor-font checks, and the words file.
 
 A fourth deck — 39 slides answering a customer's architecture questions, built on a one-slide AWS template and then on the presenter's hand-edited copy (2026-11) — added the [written-answer lessons](skills/deck-mindset/lessons.md#written-answer-decks): who reads the deck sets the text budget, a sentence moved from the notes is a new claim to check, a template slide reused once per section, and how to upgrade a deck the presenter has edited.
 
@@ -91,9 +93,10 @@ python3 skills/deck-agent-team/orchestrator.py --apply reports/<timestamp>/repor
 
 ```bash
 cp skills/deck-web/templates/deck.html web/index.html          # 1. fill the slides
-python3 skills/deck-web/scripts/capture.py web/index.html out/  # 2. render + overflow check, look at out/sNN.png
-cp out/s01.png web/cover.png                                    # 3. thumbnail = cover
-bash skills/deck-web/scripts/deploy-s3-cloudfront.sh my-deck web   # 4. public URL (first run: by hand)
+python3 skills/deck-web/scripts/content.py check web/index.html content.md   # 2. the deck still says the agreed words
+python3 skills/deck-web/scripts/capture.py web/index.html out/  # 3. render + checks (two font conditions, a phone), look at out/sNN.png
+cp out/s01.png web/cover.png                                    # 4. thumbnail = cover
+bash skills/deck-web/scripts/deploy-s3-cloudfront.sh my-deck web   # 5. public URL (first run: by hand; --without-notes keeps notes private)
 ```
 
 ### Use both together (recommended for new decks)
@@ -166,8 +169,10 @@ plugins/deck-design/
     │   ├── SKILL.md                      ← pipeline, the file, English side, capture checks, publish
     │   ├── templates/deck.html           ← tokens + engine + five skeleton slides (cover · cards · diagram · steps · glossary)
     │   ├── scripts/
-    │   │   ├── capture.py                ← per-slide PNG + overflow report + translatable-string inventory
+    │   │   ├── capture.py                ← per-slide PNG + fit, type, image and phone checks + translatable-string inventory
+    │   │   ├── content.py                ← the deck's words as content.md, and a check that the deck still says them
     │   │   ├── inject-i18n.py            ← en.json → <script id="i18n-en"> in index.html
+    │   │   ├── public-copy.py            ← the index.html a deploy uploads: og:image absolute, notes kept or removed
     │   │   └── deploy-s3-cloudfront.sh   ← private bucket + OAC + CloudFront; re-run = upload + invalidate
     │   ├── examples/                     ← en.json for the template, two renders (Korean cards, English diagram)
     │   └── reference/lessons.md          ← what the first web deck taught (fonts, English length, toggle placement, og:image)

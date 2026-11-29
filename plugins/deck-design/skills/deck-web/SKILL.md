@@ -7,7 +7,7 @@ description: Build a slide deck as one HTML file in the deck-mindset house style
 
 `deck-mindset` says *what* a good slide is. `deck-build` makes the .pptx. This skill makes the same deck as
 **one HTML file** that opens from a link: the thumbnail is the cover, clicks build each slide, notes sit under
-it, and one button flips the whole deck to English.
+it, one button flips the whole deck to English, and a phone gets a reading view it can scroll.
 
 Born from a 13-slide deck shipped 2026-10-30/31 — Korean with an English toggle, public on CloudFront, with a
 pptx twin built from the same coordinates.
@@ -16,13 +16,13 @@ pptx twin built from the same coordinates.
 
 | # | Step | Output | Stop if |
 |---|---|---|---|
-| 1 | **Lock the content** | a mockup md — words, build order and notes per slide, approved one slide at a time | wording still moving |
+| 1 | **Lock the content** | `content.md` — the agreed words, one line per block of text, with clicks and notes, approved one slide at a time | wording still moving |
 | 2 | **Copy the template** | `templates/deck.html` → `web/index.html` | you start from a blank page |
 | 3 | **Fill the slides** | one `<section class="slide">` per slide, layout classes from the template, `data-step` for click order, notes in `<template class="notes-src">` | a literal size or hex outside `:root`; a new layout when a template one fits |
-| 4 | **Capture and look** | `python3 scripts/capture.py web/index.html out/` → `out/sNN.png` + issues | any issue — or you are reading code instead of the render |
+| 4 | **Check the words, capture and look** | `python3 scripts/content.py check web/index.html content.md`, then `python3 scripts/capture.py web/index.html out/` → `out/sNN.png`, `out/phone.png` + issues | any issue — or you are reading code instead of the render |
 | 5 | **Cover image** | `cp out/s01.png web/cover.png` — the og:image, the preview card on LinkedIn | the question is not readable at thumbnail size |
 | 6 | **English (optional)** | `capture.py --inventory keys.json` → write `en.json` → `inject-i18n.py` → `capture.py --lang en --noember` | any issue in the Noto-only render |
-| 7 | **Publish** | `bash scripts/deploy-s3-cloudfront.sh <name> web` — the first run creates a public surface, so the person runs it | — |
+| 7 | **Publish** | `bash scripts/deploy-s3-cloudfront.sh <name> web [--without-notes]` — the first run creates a public surface, so the person runs it | notes that are for the speaker only still in the page |
 
 ## The file
 
@@ -37,10 +37,17 @@ pptx twin built from the same coordinates.
 - **Layouts in the template**: question cover · rail + title + takeaway · pillar cards (question ▼ answer) and
   option cards (badge · lines · verdict) · bridge chip · flow diagram (absolute nodes + one SVG of connectors) ·
   step grid · glossary rows · figure with overlays. Each is one CSS block — delete the ones the deck does not use.
-- **Builds**: `data-step="n"` shows at click n. The hash is `#slide.step`; keys ←/→, PageUp/Down, Space, Home/End.
+- **Builds**: `data-step="n"` shows at click n. Move with ←/→, PageUp/Down, Space, Home/End, a click or tap on the
+  slide, or one finger across it. The address follows as `#slide.step`, so a copied link opens the same state.
+- **Two views**: the slide view scales the canvas to the window. Under 700 px wide that draws 20 px text at 6 px,
+  so a phone opens the **reading view**: slides stacked on one scrolling page, every build shown, type on a
+  reading scale, grids in one column. A block drawn at canvas coordinates (`.diag`, `.fig`, `.bridge`, or anything
+  you mark `data-wide`, such as a wide table) keeps its scale and scrolls sideways in its own box. `?view=read` /
+  `?view=slide` and R choose the view. A layout you add needs its own `body.read` rules, after the template's.
 - **Notes and footnotes**: `<template class="notes-src">` / `refs-src` inside each slide; N shows them under it.
-- **Controls row** under the slide: ← 이전 · 다음 → · 한|EN · 노트 (N) · 전체 화면 (F) · count. Fullscreen hides
-  the row, so every control also has a key (E for language).
+  Notes are part of the page: a visitor reads them with N. Write them for the audience, or publish `--without-notes`.
+- **Controls row** under the slide: ← 이전 · 다음 → · 한|EN · 읽기 보기 (R) · 노트 (N) · 전체 화면 (F) · count.
+  Fullscreen hides the row, so every control also has a key (E for language).
 - **No chrome**: no page numbers, no logo, no footer. The rail (문제 · 접근 · 해법 · 적용, current step in coral)
   is the only furniture.
 
@@ -68,21 +75,42 @@ remembered choice, and the button hides itself when the map is empty.
 
 - English runs 10–20% longer. The `html[lang=en]` block steps the dense blocks down one size (never under
   18 px); shorten the English before touching sizes.
-- Check with `--noember`: a visitor's browser has no Amazon Ember, so Latin renders in Noto Sans KR, which is wider.
+- A visitor's browser has no Amazon Ember, so Latin renders in Noto Sans KR, which is wider: `capture.py` checks
+  that condition too, in both languages (`[noto]` marks an issue only it shows).
 - The og:image and the thumbnail stay Korean — one image.
+
+## The words file
+
+`python3 scripts/content.py extract web/index.html -o content.md` writes the deck's words: `## N. title` per
+slide, one `- ` line per block of text (a grid row reads `a | b | c`, a line break ` / `, `클릭 k` after what a
+click reveals), `> 노트:` and `> 각주:` lines. `content.py check web/index.html content.md` names the slide and both
+wordings when the deck and the file differ. The file is what was agreed: change it first, or `extract` again
+after an agreed change — words that live only in a conversation are gone when the conversation is.
 
 ## What capture.py checks
 
-Each slide is rendered with every step on (`#N.99`) at scale 1. Issues: `past-right` / `past-bottom` (off the
-canvas, 22 px bottom margin), `nowrap-clip` (a one-line label clipped), `past-box-right` / `past-box-bottom`
-(text outside its nearest bordered or filled box). Exit 1 on any issue. It cannot see a detached arrowhead or
-two boxes overlapping — look at the PNGs.
+Each slide is rendered with every step on (`#N.99`) at scale 1, once with the fonts installed here and once with
+Noto only (`--fonts both`, the default). Exit 1 on any issue.
+
+- **Fit**: `past-right` / `past-bottom` (off the canvas, 22 px bottom margin), `nowrap-clip` (a one-line label
+  clipped), `past-box-right` / `past-box-bottom` (text outside its nearest bordered or filled box).
+- **Type rules**: `small-text` (under 20 px, 18 px in English; the `--cite` size is exempt), `too-many-sizes`
+  (more than three sizes on a slide besides `--cite`).
+- **Images and players**: `img-no-alt`, `img-broken`, `embed-no-referrer` — a YouTube player needs
+  `referrerpolicy="strict-origin-when-cross-origin"` or it answers "Error 153". From a `file://` page it answers
+  that either way: look at the player on the published address.
+- **Phone** (390×844, `out/phone.png`): `phone-not-reading`, `phone-sideways` (the page scrolls sideways),
+  `phone-wide` (a block past the right edge outside a `.wide` box), `phone-small-text` (under 14 px).
+
+`--steps` also writes `sNN-k.png` for every build step. It cannot see a detached arrowhead or two boxes
+overlapping — look at the PNGs.
 
 ## Publish
 
 `deploy-s3-cloudfront.sh <name> [web-dir] [region]`: bucket `<name>-<account>` with public access blocked, an
 Origin Access Control named `<name>`, a CloudFront distribution with `index.html` as root. Later runs upload and
-invalidate only. It rewrites `og:image` to the absolute URL on every run, so the source keeps `cover.png`.
+invalidate only. What it uploads is a copy made by `public-copy.py`: `og:image` rewritten to the absolute URL,
+notes kept or — with `--without-notes` — removed. The web folder is only read, so the source keeps `cover.png`.
 
 ## Environment
 

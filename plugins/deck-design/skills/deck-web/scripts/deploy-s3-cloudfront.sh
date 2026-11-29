@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 # Publish a web deck folder as a public page: private S3 bucket (public access blocked) + CloudFront with Origin Access Control.
 #
-# usage: bash deploy-s3-cloudfront.sh <site-name> [web-dir] [region]
+# usage: bash deploy-s3-cloudfront.sh <site-name> [web-dir] [region] [--without-notes]
 #   site-name  bucket = <site-name>-<account id>; the OAC and the CloudFront comment carry the same name
 #   web-dir    folder with index.html, cover.png and figures (default: web)
 #   region     bucket region (default: us-west-2)
+#   --without-notes  publish the page without its speaker notes. Without it the notes are public: any visitor
+#                    reads them with N or in the page source. The script says which of the two it did.
 #
 # First run  = create bucket + OAC + distribution, upload, invalidate (creates a public surface — run it yourself, on purpose).
 # Later runs = upload + invalidate only. Prints the https URL; CloudFront takes 3–5 minutes to serve the new files.
 # Uploads index.html (text/html; charset=utf-8, max-age=300) and every image next to it; skips scripts, JSON, markdown, dotfiles.
-# If cover.png exists, the og:image meta in index.html is rewritten to its absolute URL first (the preview card needs it absolute).
+# The uploaded index.html is a copy made by public-copy.py: notes kept or removed, og:image rewritten to the absolute URL when
+# cover.png exists (the preview card needs it absolute). The web folder itself is only read.
 set -euo pipefail
-NAME=${1:?site-name}; DIR=${2:-web}; REGION=${3:-us-west-2}
+NOTES=keep; POS=()
+for a in "$@"; do case "$a" in
+  --without-notes) NOTES=drop ;;
+  --*) echo "unknown option $a (the only option is --without-notes)" >&2; exit 2 ;;
+  *) POS+=("$a") ;;
+esac; done
+NAME=${POS[0]:?site-name}; DIR=${POS[1]:-web}; REGION=${POS[2]:-us-west-2}
+HERE=$(cd "$(dirname "$0")" && pwd)
 [ -f "$DIR/index.html" ] || { echo "no $DIR/index.html" >&2; exit 1; }
 ACC=$(aws sts get-caller-identity --query Account --output text)
 B="$NAME-$ACC"
@@ -55,10 +65,11 @@ JSON
 fi
 
 DOM=$(aws cloudfront get-distribution --id "$DIST" --query Distribution.DomainName --output text)
-if [ -f "$DIR/cover.png" ]; then
-  sed -i "s|<meta property=\"og:image\" content=\"[^\"]*\">|<meta property=\"og:image\" content=\"https://$DOM/cover.png\">|" "$DIR/index.html"
-fi
-aws s3 cp "$DIR/index.html" "s3://$B/index.html" --content-type "text/html; charset=utf-8" --cache-control "max-age=300" --only-show-errors
+COPY=("$DIR" "$TMP/pub")
+[ "$NOTES" = drop ] && COPY+=(--without-notes)
+[ -f "$DIR/cover.png" ] && COPY+=(--og-image "https://$DOM/cover.png")
+python3 "$HERE/public-copy.py" "${COPY[@]}"
+aws s3 cp "$TMP/pub/index.html" "s3://$B/index.html" --content-type "text/html; charset=utf-8" --cache-control "max-age=300" --only-show-errors
 aws s3 sync "$DIR" "s3://$B/" --exclude "*" --include "*.png" --include "*.jpg" --include "*.jpeg" --include "*.svg" --include "*.webp" \
   --exclude ".*" --only-show-errors
 aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query Invalidation.Id --output text

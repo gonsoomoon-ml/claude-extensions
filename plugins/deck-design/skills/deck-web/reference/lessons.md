@@ -37,6 +37,24 @@ lessons live in `../../deck-build/reference/korean-deck-notes.md` and apply here
   The first deck accepted them; the template's sub-box height went 58 → 62 px so a fresh deck starts at zero issues.
 - **No page numbers, no measured numbers on slides** — the author's rule for this deck; numbers live in the notes
   with their source.
+- **A phone held upright drew the deck at 6 px.** The second web deck (11 slides for a customer, 2026-11-29) was
+  published and then measured at 390 px: the canvas scales to 0.305, body text to 6.1 px, and a tap did nothing.
+  The reading view (stacked slides, 17 px body, canvas blocks scrolling sideways at 72%) and tap / swipe came
+  from that measurement; `capture.py` now takes the phone picture every run.
+- **Notes were public and nobody had decided that.** `notes-src` templates ship inside the page, so N shows them
+  to every visitor. The first deck's notes were written for readers; a customer deck's are not. The deploy now
+  says which it did, and `--without-notes` leaves them out of the copy it uploads.
+- **Korean needs the visitor's fonts too.** "Claude Code / Cowork" fit its 250 px box in Amazon Ember and wrapped
+  in Noto Sans KR. `--noember` had been an English-only habit; both conditions are now the default.
+- **The agreed words lived only in the conversation.** Eleven slides approved one at a time were recovered from
+  the session transcript before the HTML could be built. `content.py` keeps them as `content.md` and names the
+  slide when the deck drifts from it.
+- **A new check finds old faults.** The first phone pass on the template's English side reported
+  `phone-sideways` by 206 px: the English glossary columns outranked the reading view's one-column rule (same
+  specificity, later in the file). The reading-view block now sits last in the stylesheet — keep it there.
+- **A YouTube player answers "Error 153" without a Referer.** A `file://` page sends none, so every local capture
+  shows the error; on the published address the same markup plays. Say `referrerpolicy` on the iframe and look
+  at the live page.
 - **The first deploy creates a public surface, and a tool-approval classifier blocked it from the session.**
   Bucket + distribution were created by the author's hand; re-deploys (upload + invalidate) ran from the session
   afterward with an explicit go. Keep the script idempotent so the second run is routine.

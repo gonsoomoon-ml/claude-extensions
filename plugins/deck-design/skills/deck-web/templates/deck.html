@@ -237,6 +237,30 @@
   html[lang=en] .steps .cell, html[lang=en] .steps .rl { font-size: 18px; }
   html[lang=en] .gloss .r { grid-template-columns: 200px 290px 1fr; font-size: 18px; }
   html[lang=en] .defs { font-size: 18px; }
+
+  /* Reading view (body.read) — keep this block last: it has to win over the layout and English rules above.
+     The deck as one scrolling page — what a phone held upright gets, and the 읽기 보기 (R) button.
+     On a 390 px screen the scaled canvas draws 20 px text at 6 px; here slides stack, every build step shows, type
+     follows a reading scale, grids fall to one column, and blocks drawn at canvas coordinates (.diag, .fig, .bridge and
+     anything marked data-wide; the engine wraps each in .wide) keep their canvas scale and scroll sideways inside their own box. */
+  body.read { --headline: 30px; --title: 27px; --takeaway: 23px; --mid: 19px; --body: 17px; --cite: 13px; --pad-x: 18px; --pad-y: 26px; }
+  body.read .viewport { display: block; padding-top: 0; }
+  body.read .frame { width: auto !important; height: auto !important; overflow: visible; border-radius: 0; }
+  body.read .stage { position: static; width: auto; height: auto; transform: none !important; }
+  body.read .slide, body.read .slide.active { position: relative; inset: auto; display: block; padding: var(--pad-y) var(--pad-x) 30px; border-bottom: 1px solid var(--hair); scroll-margin-top: 0; }
+  body.read [data-step] { visibility: visible; }
+  body.read .rail { position: static; margin-bottom: 12px; font-size: var(--cite); line-height: 1.6; }
+  body.read .cards, body.read .cards.n2, body.read .cards.n3 { grid-template-columns: 1fr; gap: 14px; margin-top: 18px; }
+  body.read .card .prob { min-height: 0; }
+  body.read .steps { grid-template-columns: 1fr; gap: 10px; }
+  body.read .steps .sh .arr { display: none; }
+  body.read .gloss .r { grid-template-columns: 1fr; padding: 8px 12px; }
+  body.read .gloss .r.h { display: none; }
+  body.read .cover .q { margin: 56px 0; }
+  body.read .wide { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 14px; padding-bottom: 6px; }
+  body.read .wide > * { --mid: 24px; --body: 20px; --cite: 13.3px; font-size: var(--body); margin-top: 0; zoom: .72; }   /* canvas scale back on, drawn at 72% */
+  body.read .below { position: sticky; bottom: 0; max-width: none; padding: 8px 14px; background: var(--page); border-top: 1px solid var(--hair); }
+  body.read #prev, body.read #next, body.read #fullscreen, body.read #toggle-notes, body.read .panel { display: none; }
 </style>
 </head>
 <body>
@@ -386,6 +410,7 @@
     <button id="prev" aria-label="이전 슬라이드">← 이전</button>
     <button id="next" aria-label="다음 슬라이드">다음 →</button>
     <button id="lang" class="lang" type="button" title="언어 · Language (E)"><span class="l-ko cur">한</span><span class="sep">|</span><span class="l-en">EN</span></button>
+    <button id="toggle-view" aria-pressed="false">읽기 보기 (R)</button>
     <button id="toggle-notes" aria-pressed="false">노트 (N)</button>
     <button id="fullscreen">전체 화면 (F)</button>
     <span class="count" id="count"></span>
@@ -409,13 +434,14 @@
   var W = 1280, H = 720;
   var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
   var stage = document.getElementById('stage'), frame = document.getElementById('frame');
-  var i = 0, step = 0, lang = 'ko';
+  var i = 0, step = 0, lang = 'ko', view = 'slide';
   function $(id) { return document.getElementById(id); }
 
   /* ── Stage: scale the 1280×720 canvas to the window (×4 at most in fullscreen, ×1 otherwise) ── */
   function fit() {
     var fs = document.body.classList.contains('fs');
-    var s = Math.min(window.innerWidth / W, (window.innerHeight - (fs ? 0 : 90)) / H, fs ? 4 : 1);
+    var below = fs || window.innerHeight < 520 ? 0 : 90;   // a phone on its side: the slide takes the whole height, the controls scroll into view
+    var s = Math.min(window.innerWidth / W, (window.innerHeight - below) / H, fs ? 4 : 1);
     s = Math.max(s, 0.25);
     stage.style.transform = 'scale(' + s + ')';
     frame.style.width = (W * s) + 'px';
@@ -428,7 +454,11 @@
   }
   function applyStep() {
     slides[i].querySelectorAll('[data-step]').forEach(function (el) { el.classList.toggle('on', (parseInt(el.dataset.step, 10) || 0) <= step); });
-    updateNav();
+    updateNav(); writeHash();
+  }
+  function writeHash() {   // #slide, or #slide.step once a build step is on: a copied link opens the same state
+    var h = '#' + (i + 1) + (view === 'slide' && step ? '.' + step : '');
+    if (location.hash !== h) history.replaceState(null, '', location.pathname + location.search + h);
   }
   function updateNav() {   // 처음·끝에서 단추를 흐리게 (동작은 next/prev 가 이미 멈춤)
     var atStart = i === 0 && step === 0, atEnd = i === slides.length - 1 && step >= maxStep(slides[i]);
@@ -442,7 +472,7 @@
     step = Math.max(0, Math.min(maxStep(slides[i]), st || 0)); applyStep();
     slides.forEach(function (s, k) { s.classList.toggle('active', k === i); });
     renderAside();
-    if (location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+    writeHash();
   }
   function renderAside() {
     var s = slides[i], tpl = s.querySelector('template.notes-src'), rtpl = s.querySelector('template.refs-src');
@@ -493,6 +523,49 @@
   var langBtn = $('lang');
   if (langBtn) { if (hasEn) langBtn.onclick = toggleLang; else langBtn.style.display = 'none'; }
 
+  /* ── Touch and click (slide view): a click or tap on the slide = next; one finger across it = next / previous.
+     Links, buttons, players and anything marked data-noclick keep their own click. ── */
+  var OWN = 'a, button, input, select, textarea, video, audio, iframe, summary, label, [data-noclick]';
+  frame.addEventListener('click', function (e) {
+    if (view !== 'slide' || e.defaultPrevented || e.target.closest(OWN)) return;
+    if (window.getSelection && String(window.getSelection())) return;   // selecting text is not a click
+    next();
+  });
+  var tx = null, ty = 0;
+  frame.addEventListener('touchstart', function (e) { tx = e.touches.length === 1 ? e.touches[0].clientX : null; if (tx !== null) ty = e.touches[0].clientY; }, { passive: true });
+  frame.addEventListener('touchend', function (e) {
+    if (tx === null || view !== 'slide') return;
+    var dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) { if (dx < 0) next(); else prev(); }
+  }, { passive: true });
+
+  /* ── View: 'slide' (one slide scaled to the window) or 'read' (every slide on one scrolling page).
+     A screen under 700 px wide opens in the reading view; ?view=read / ?view=slide and the R key choose it. ── */
+  document.querySelectorAll('.slide .diag, .slide .fig, .slide .bridge, .slide [data-wide]').forEach(function (el) {   // data-wide: any other block laid out at canvas width
+    var w = document.createElement('div'); w.className = 'wide'; el.parentNode.insertBefore(w, el); w.appendChild(el);
+  });
+  var seen = window.IntersectionObserver ? new IntersectionObserver(function (es) {   // the slide crossing the middle of the screen is the current one
+    es.forEach(function (x) { if (x.isIntersecting && view === 'read') { i = slides.indexOf(x.target); step = maxStep(slides[i]); renderAside(); writeHash(); } });
+  }, { rootMargin: '-50% 0px -50% 0px' }) : null;
+  function setView(v, keepPlace) {
+    view = v === 'read' ? 'read' : 'slide';
+    document.body.classList.toggle('read', view === 'read');
+    $('toggle-view').setAttribute('aria-pressed', view === 'read' ? 'true' : 'false');
+    if (view === 'read') {
+      if (seen) slides.forEach(function (s) { seen.observe(s); });
+      if (keepPlace !== false) slides[i].scrollIntoView();
+      renderAside(); writeHash();
+    } else {
+      if (seen) seen.disconnect();
+      window.scrollTo(0, 0); fit(); show(i, 0);
+    }
+  }
+  function toggleView() { setView(view === 'read' ? 'slide' : 'read'); }
+  function wantedView() {
+    var q = new URLSearchParams(location.search).get('view');
+    return q === 'read' || q === 'slide' ? q : (window.matchMedia('(max-width: 700px)').matches ? 'read' : 'slide');
+  }
+
   /* ── Notes, fullscreen, keys ── */
   function toggleNotes() {
     var on = document.body.classList.toggle('show-notes');
@@ -505,13 +578,17 @@
   $('prev').onclick = prev;
   $('next').onclick = next;
   $('toggle-notes').onclick = toggleNotes;
+  $('toggle-view').onclick = toggleView;
   $('fullscreen').onclick = toggleFs;
+  if (!document.querySelector('.slide template.notes-src')) $('toggle-notes').style.display = 'none';   // a deck published without its notes
   document.addEventListener('fullscreenchange', function () {
     document.body.classList.toggle('fs', !!document.fullscreenElement);
     fit();
   });
   document.addEventListener('keydown', function (e) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'r' || e.key === 'R') { toggleView(); return; }
+    if (view === 'read') { if (e.key === 'e' || e.key === 'E') toggleLang(); return; }   // the page scrolls; the keys are the browser's
     if (['ArrowRight', 'PageDown', ' '].indexOf(e.key) >= 0) { e.preventDefault(); next(); }
     else if (['ArrowLeft', 'PageUp'].indexOf(e.key) >= 0) { e.preventDefault(); prev(); }
     else if (e.key === 'Home') show(0);
@@ -521,12 +598,16 @@
     else if (e.key === 'e' || e.key === 'E') toggleLang();
   });
   window.addEventListener('resize', fit);
-  function fromHash() { var p = location.hash.slice(1).split('.'); show((parseInt(p[0], 10) || 1) - 1, parseInt(p[1], 10) || 0); }
+  function fromHash() {
+    var p = location.hash.slice(1).split('.'), n = (parseInt(p[0], 10) || 1) - 1;
+    if (view === 'read') { i = Math.max(0, Math.min(slides.length - 1, n)); slides[i].scrollIntoView(); renderAside(); }
+    else show(n, parseInt(p[1], 10) || 0);
+  }
   window.addEventListener('hashchange', fromHash);
 
   /* ── For tools (capture.py): every translatable string with its slide index, and the controls ── */
   window.deck = {
-    show: show, setLang: setLang,
+    show: show, setLang: setLang, setView: setView, view: function () { return view; },
     keys: function () {
       var out = leaves.map(function (x) { return { slide: x.slide, tag: x.el.tagName, cls: String(x.el.className || ''), key: norm(x.ko) }; });
       attrs.forEach(function (a) { out.push({ slide: a.slide, tag: a.tag, cls: '', key: norm(a.ko) }); });
@@ -537,6 +618,7 @@
 
   fit();
   fromHash();
+  if (wantedView() === 'read') setView('read');
   var want = new URLSearchParams(location.search).get('lang'), saved = null;
   try { saved = localStorage.getItem('deck-lang'); } catch (e) {}
   if ((want || saved) === 'en') setLang('en');
