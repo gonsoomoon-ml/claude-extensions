@@ -118,6 +118,8 @@ SKILL=plugins/cloud-diagram/skills/aws-diagram
 python3 $SKILL/scripts/pygen/build.py docs/diagrams --out docs/diagrams/out --png --png-dir static/images/diagrams   # spec_*.py → SVG (ko/en) + PNG @2x
 ```
 
+영상에 넣을 그림은 `Canvas(..., target="video")`로 그리면 1920×1080 PNG가 나오고, 시퀀스 그림에 `frames=`를 달아 `--frames`로 뽑으면 요청 하나씩 쌓이는 그림이 단계마다 한 장씩 나옵니다([`spec_frames_example.py`](skills/aws-diagram/scripts/pygen/spec_frames_example.py)).
+
 스펙 작성법과 API, 텍스트 예산(이름 1줄 + 부제 1줄, 16px/12px), 흔한 실수는 [`references/python-generator.md`](skills/aws-diagram/references/python-generator.md) 에, 동작하는 예시는 [`scripts/pygen/spec_example.py`](skills/aws-diagram/scripts/pygen/spec_example.py) 에 있습니다.
 
 ## AWS 공식 리소스를 그대로 씁니다
@@ -154,6 +156,7 @@ hi-space 의 [hi-aws-skills](https://github.com/hi-space/hi-aws-skills) `plugins
 - 2.3.0 (2026-11-28): 원본 그대로 가져와 이름만 바꿨습니다.
 - 2.4.0 (2026-11-28): 흐름 모드를 넣었습니다. 흐름마다 색을 주고 번호 배지로 순서를 보여 주며, 장에 넣을 그림은 상자 이름이 12pt 이상인지 검사합니다. 테두리 없는 상자 두 가지(아이콘 위, 아이콘 왼쪽)도 함께 넣었습니다.
 - 2.4.1 (2026-11-29): 모든 상자에 또렷한 테두리를 줍니다. 장용 그림은 테두리 2px, 일반 영역 테두리는 불투명 실선, 선으로만 된 아이콘에는 `plate=True`로 테두리 상자를 붙입니다.
+- 2.5.0 (2026-12-01): 영상용 그림과 단계별 그림을 넣었습니다. 터미널 시연 영상에서 문서 크기로 그린 그림이 1920×1080 화면의 절반만 채웠고, 시퀀스 그림을 요청 하나씩 손으로 다섯 장 그렸으며, 영역 제목이 영역 밖으로 넘쳐도 경고가 없었습니다. `target="video"`(16:9, 이름 28px 이상, PNG 1920×1080), `frames=`와 `build.py --frames`(한 단계에 그림 한 장: 지금 단계는 진하게, 앞 단계는 흐리게, 다음 단계는 빼고), 구간 띠 `phase()`, 영역 제목 넘침 검사.
 
 ## 라이선스
 

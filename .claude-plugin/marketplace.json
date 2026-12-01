@@ -31,7 +31,7 @@
     {
       "name": "cloud-diagram",
       "source": "./plugins/cloud-diagram",
-      "description": "Finished cloud diagram images (SVG + PNG) for docs and slides. One skill today, aws-diagram: 27 diagram types with official AWS Architecture Icons and Amazon Ember, draw.io and Mermaid redraw, and a Python generator for bilingual (ko/en) PNG sets. Fork of hi-space/hi-aws-skills aws-diagram-design 2.3.0 (MIT)."
+      "description": "Finished cloud diagram images (SVG + PNG) for docs and slides. One skill today, aws-diagram: 27 diagram types with official AWS Architecture Icons and Amazon Ember, draw.io and Mermaid redraw, and a Python generator for bilingual (ko/en) PNG sets and 1920x1080 video figures built up step by step. Fork of hi-space/hi-aws-skills aws-diagram-design 2.3.0 (MIT)."
     }
   ]
 }

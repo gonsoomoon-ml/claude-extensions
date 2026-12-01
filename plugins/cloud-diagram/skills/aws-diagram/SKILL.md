@@ -583,3 +583,9 @@ zone borders are solid and 2 px on a slide, and `plate=True` boxes a monochrome 
 to the single-accent rule: they say which flow a connector belongs to. Leave flow mode off for diagrams that show
 structure only.
 
+**Video and frames.** A figure shown full screen in a narrated video takes `Canvas(..., target="video")`: a 16:9 canvas
+(1024 x 576 is a good start) with the slide's type, checked for names that land at 28 px or more, exported by `build.py`
+at exactly 1920 x 1080. A sequence diagram that the narration walks through request by request gets `frames=n` on each
+request's path and label and `phase(..., frames=(first, last))` bands; `build.py --frames` writes one picture a frame
+(the current request as drawn, the earlier ones faint, the later ones left out). See [`references/python-generator.md`](references/python-generator.md).
+

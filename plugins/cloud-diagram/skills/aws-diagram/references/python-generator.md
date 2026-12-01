@@ -104,11 +104,33 @@ numbers on a diagram with no order are noise. Working example: `scripts/pygen/sp
 7. **Fan out without crossing.** Flows leaving one node attach 12 px apart; the flow that turns away first takes
    the attach point nearest the turn.
 
+## Video and frames — a figure for a narrated video, built up step by step (2.5.0)
+
+From a terminal demo (2026-12-01): its figures, drawn at doc size and placed on a 1920 x 1080 frame, filled half of it
+and the viewer called them spacious; its sequence diagram was redrawn by hand as five pictures, one request more each, so
+the narration could walk through ① to ⑤. Working example: `scripts/pygen/spec_frames_example.py`.
+
+1. **Video canvas.** `Canvas(w, h, ..., target="video")` with h = w x 9/16 (1024 x 576 fills the frame with names at
+   34 px). It draws the slide's type (18 / 16 / 16 / 15) and 2 px borders; `check()` reports a canvas that is not 16:9
+   and one too wide for names to land at 28 px in 1920 x 1080 (wider than 1234 for 18 px names). `build.py --png`
+   exports it at exactly 1920 x 1080, whatever `--scale` says.
+2. **Frames.** `frames=n` on `path()`, `label()`, `node()` or `zone()` makes the element part of frame n; `frames=(a, b)`
+   keeps it as drawn from frame a to b. `svg(frame=k)` draws frame k: its elements as drawn, the earlier ones at 0.28
+   opacity, the later ones left out; elements without `frames` are always drawn. `build.py --frames` writes
+   `<slug>-f<k>-<lang>.svg` (and PNG) for k = 1 .. N beside the full figure. Number the frames as the narration's
+   sentences: one request (its call and its return) a frame.
+3. **Phases.** `phase(x, y, w, h, title, size=24, frames=(a, b))` is a light band with a large bold title at its top left
+   ("Sign in" over requests 1-2, "Order" over 3-5). The title paints on a mask above the lifelines. Leave
+   size + 16 above the band's first row for it.
+4. **One message a step.** In demo-video, a reel's `"steps"` segment pairs the frame pictures with one voice a step and
+   dissolves each into the next.
+
 ## API (Canvas)
 
 | Call | Draws | Notes |
 |---|---|---|
-| `Canvas(w,h,slug,title,desc,lang,target="doc")` | One diagram | `target="slide"`: larger type and the slide-size check (Flow mode step 5) |
+| `Canvas(w,h,slug,title,desc,lang,target="doc")` | One diagram | `target="slide"`: larger type and the slide-size check (Flow mode step 5); `target="video"`: 16:9, names >= 28 px, PNG at 1920 x 1080 |
+| `phase(x,y,w,h,title,*,size=24,frames=None)` | Band with a large title behind a run of rows | Video and frames step 3 |
 | `zone(x,y,w,h,label,kind="generic",icon=None,color=None)` | Group container | `kind` from step 4; unknown kind raises. `color="#RRGGBB"`: border of a generic zone (an AWS group keeps its own) |
 | `node(x,y,w,h,name,sub=None,icon=None,kind="step",tag=None)` | Block node | `name` may be a 2-item list for two lines; `tag` is a 10px eyebrow (module number), no width check |
 | `stack(x,y,w,h,name,...,depth=2)` | Node with ghost outlines | Replicas, workers |
@@ -124,7 +146,8 @@ numbers on a diagram with no order are noise. Working example: `scripts/pygen/sp
 | `label(x,y,text,*,anchor="middle")` | Arrow label on an opaque mask | `y` is the baseline; `size=`/`color=` keyword-only; `\n` for two lines |
 | `note(x,y,text,anchor="middle")` | Mono annotation above nodes | |
 | `legend([(key,text), ...])` | Optional bottom strip | Off unless called; see step 8 |
-| `svg()` | Output | Standalone SVG with `local()` @font-face; `build.py --png` finalizes it |
+| `svg(frame=None)` | Output | Standalone SVG with `local()` @font-face; `build.py --png` finalizes it. `frame=k`: one frame (Video and frames step 2) |
+| `frames=n` or `(a, b)` on `path` `label` `node` `zone` `phase` | The frame(s) an element belongs to | `build.py --frames` writes one picture a frame |
 
 Icon names: `icon=` accepts an alias from `awsdiag.AWS` (`S3`, `EKS`, `SageMaker`, `User`, …), any file stem from
 `assets/aws-icons/INDEX.md` (`Amazon-Route-53`, `Res_Amazon-EC2_Instance_48`), or a generic monochrome name from

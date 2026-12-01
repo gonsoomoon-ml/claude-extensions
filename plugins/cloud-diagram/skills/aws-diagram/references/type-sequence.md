@@ -108,6 +108,12 @@ If you exceed, split: overview (happy path) + detail (failure / refresh path).
       fill="rgba(35,47,62,0.06)" stroke="#545B64" stroke-width="0.8"/>
 ```
 
+## Built up for a video
+
+A sequence diagram that a narrated video walks through request by request: draw it with the Python generator,
+`frames=n` on each request's arrows and labels and `phase()` bands for its stages, and `build.py --frames` writes one
+picture a request ([python-generator.md § Video and frames](python-generator.md)).
+
 ## Anti-patterns
 - Message arrow pointing *upward* (reverses time — never).
 - Activation bars that never close.

@@ -13,6 +13,13 @@ puts a numbered badge on the line, with an optional bold title. Canvas(..., targ
 larger (18/16/15 px) and check() reports a canvas too large for names to land at 12 pt on a titled 16:9 slide;
 tile() (icon above) and bare() (icon left) are borderless nodes that keep a slide diagram inside that budget.
 
+Video and frames (2.5.0), for a figure shown full screen in a narrated video and built up one step at a time: Canvas(...,
+target="video") is a 16:9 canvas drawn with the slide's type, checked for names that land at 28 px or more in a 1920 x 1080
+frame, and exported at exactly 1920 x 1080 by build.py. frames=n (or (first, last)) on path(), label(), node(), zone() and
+phase() makes an element part of frame n; build.py --frames writes one picture a frame: the current frame's elements as
+drawn, the earlier ones faint, the later ones left out. phase() is a band with a large title behind a run of rows (a
+sequence diagram's "sign in" / "order"). check() also reports a zone title wider than its zone.
+
 Usage from a spec file (see spec_example.py):
 
     from awsdiag import Canvas, T
@@ -58,17 +65,21 @@ KIND = {  # node kind → (fill, stroke, dash)   [SKILL.md §5 node type → tre
 NAME_SIZE = 16; SUB_SIZE = 15; LABEL_SIZE = 14; TAG_SIZE = 10; ZONE_SIZE = 14; LEGEND_SIZE = 12
 ARROW = {"default": (MUTED, "arrow"), "accent": (ACCENT, "arrow-accent"), "link": (LINK, "arrow-link"), "soft": (SOFT, "arrow-soft")}
 # Type ramp per target: (name, sublabel, arrow label, zone title). "slide" = a picture placed on a titled 16:9 slide.
-RAMP = {"doc": (NAME_SIZE, SUB_SIZE, LABEL_SIZE, ZONE_SIZE), "slide": (18, 16, 15, 15)}
+RAMP = {"doc": (NAME_SIZE, SUB_SIZE, LABEL_SIZE, ZONE_SIZE), "slide": (18, 16, 15, 15), "video": (18, 16, 16, 15)}
 # Border weight per target, in px: zone borders, boxed nodes and icon plates all use it. A slide picture is shown
 # at about 0.7 pt per px (a 1400 px canvas across 960 pt), so a 1 px border lands under 0.7 pt and reads as weak
 # or missing; 2 px lands at about 1.4 pt, the weight of the group borders in the AWS architecture deck.
-BORDER = {"doc": 1, "slide": 2}
+BORDER = {"doc": 1, "slide": 2, "video": 2}
 PLATE_STROKE = INK        # border of the square plate=True draws behind a monochrome icon
 # Connector weight per target, px: (flow, dashed flow, structural, dashed structural), and the flow arrowhead (length,
 # width). On a slide the flows stay clearly heavier than the 2 px borders they run beside, and the structural
 # connectors do not thin out to a hairline.
-LINE = {"doc": (2.5, 2, 1.2, 1.0), "slide": (3.5, 3, 1.6, 1.4)}
-FLOW_HEAD = {"doc": (12, 10), "slide": (15, 12)}
+LINE = {"doc": (2.5, 2, 1.2, 1.0), "slide": (3.5, 3, 1.6, 1.4), "video": (3.5, 3, 1.6, 1.4)}
+FLOW_HEAD = {"doc": (12, 10), "slide": (15, 12), "video": (15, 12)}
+# A video figure fills a 1920 x 1080 frame (2.5.0). Its names must land at 28 px or more there: a terminal demo's figures
+# (2026-12-01) drawn at doc size on a 1920 x 1080 white frame filled half of it, and the viewer called them spacious.
+VIDEO_FRAME = (1920, 1080); VIDEO_MIN_PX = 28
+FRAME_FAINT = 0.28   # opacity of an earlier frame's elements in a frame picture
 SLIDE_AREA = (960, 420)   # pt left for the picture on a 960 x 540 pt slide once the title has its band
 SLIDE_MIN_PT = 12         # node names must land at this size or larger
 # Flow colors: one per flow, shared by its connectors and its step badges. Each keeps a white badge number at
@@ -353,9 +364,12 @@ class Canvas:
         self._flow_lines: dict[str, list] = {}                 # key -> polylines of its connectors
         self.steps: list[dict] = []                            # badges, in call order
         self._key_end = 0.0                                    # right end of the steps_key() row, if drawn
+        self._zlabels: list[tuple] = []                        # (x, w, title x, title) of each titled zone (2.5.0)
+        self.frame_count = 0                                   # the highest frame any element is part of (2.5.0)
 
     # ---- zones -----------------------------------------------------------
-    def zone(self, x, y, w, h, label: str | None = None, kind: str = "generic", icon: str | None = None, color: str | None = None):
+    def zone(self, x, y, w, h, label: str | None = None, kind: str = "generic", icon: str | None = None, color: str | None = None,
+             frames=None):
         """AWS group container (kind in GROUP: cloud/vpc/public/private/ec2/...) or kind="generic" (rounded box,
         optional icon) for any other grouping such as a cluster, a service, a team, or a phase. Every zone has a
         solid, opaque border at the canvas border weight. A generic zone's border is the neutral gray of the AWS
@@ -368,6 +382,7 @@ class Canvas:
             if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
                 raise ValueError(f"zone border color '{color}' is not #RRGGBB")
         self._zrects.append((x, y, w, h, label or kind)); bw = self.border_w
+        mark = len(self.zones)
         if kind in GROUP:
             border, dash, _ = GROUP[kind]
             dsh = f' stroke-dasharray="{dash if bw == 1 else f"{4 * bw},{3 * bw}"}"' if dash else ""
@@ -375,6 +390,7 @@ class Canvas:
             self.zones.append(group_badge(kind, x, y, 28))
             if label:
                 self.zones.append(f'<text x="{x+36}" y="{y+19}" fill="{INK}" font-size="{self.zone_size}" font-weight="600" font-family="{SANS}">{esc(label)}</text>')
+                self._zlabels.append((x, w, x + 36, label))
         else:
             self.zones.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="rgba(35,47,62,0.02)" stroke="{color or SOFT}" stroke-width="{bw}"/>')
             lx = x + 12
@@ -382,6 +398,8 @@ class Canvas:
                 self.zones.append(_icon(icon, x + 8, y + 6, 24, MUTED)); lx = x + 40
             if label:
                 self.zones.append(f'<text x="{lx}" y="{y+21}" fill="{INK}" font-size="{self.zone_size}" font-weight="600" font-family="{SANS}">{esc(label)}</text>')
+                self._zlabels.append((x, w, lx, label))
+        self._frame_tail(self.zones, mark, frames)
 
     def flow(self, key: str, title: str, color: str = "blue"):
         """Declare a flow: one named, colored route through the diagram (sign in, call the model, ...).
@@ -394,7 +412,8 @@ class Canvas:
             raise KeyError(f"unknown flow color '{color}'. Use one of {sorted(FLOW_COLORS)} or #RRGGBB")
         self.flows[key] = (title, FLOW_COLORS.get(color, color), self.flows[key][2] if key in self.flows else len(self.flows) + 1)
 
-    def path(self, d: str, style: str = "default", dashed: bool = False, head: bool = True, width: float | None = None, flow: str | None = None):
+    def path(self, d: str, style: str = "default", dashed: bool = False, head: bool = True, width: float | None = None, flow: str | None = None,
+             frames=None):
         """Connector. style in ARROW (default/accent/link/soft); dashed = optional/async/return.
         flow=key draws it as part of that flow: thick, in the flow's color, with a matching arrowhead."""
         pl = _polyline(d); self._ends.append(pl)
@@ -405,14 +424,14 @@ class Canvas:
             sw = width or self.line_w[1 if dashed else 0]
             dash = f' stroke-dasharray="{"7,5" if self.target == "doc" else "10,7"}"' if dashed else ""
             mk = f' marker-end="url(#flow-{num})"' if head else ""
-            self.arrows.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{dash}{mk}/>'); return
+            self.arrows.append(self._framed(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{dash}{mk}/>', frames)); return
         color, marker = ARROW[style]
         sw = width or self.line_w[3 if dashed else 2]
         dash = ' stroke-dasharray="5,4"' if dashed else ""
         mk = f' marker-end="url(#{marker})"' if head else ""
-        self.arrows.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{dash}{mk}/>')
+        self.arrows.append(self._framed(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{dash}{mk}/>', frames))
 
-    def label(self, x, y, text: str, *, anchor: str = "middle", size: int | None = None, color: str = MUTED):
+    def label(self, x, y, text: str, *, anchor: str = "middle", size: int | None = None, color: str = MUTED, frames=None):
         """Arrow label at (x, baseline y) on an opaque paper mask; anchor/size/color are keyword-only.
         Sublabel style one px smaller: Amazon Ember 400, muted (SKILL.md §5), so it reads at doc width.
         Horizontal arrow at Y: label(mid_x, Y - 12, "TEXT"). Vertical arrow at X: label(X + 16, y, "TEXT", anchor="start").
@@ -422,14 +441,56 @@ class Canvas:
         mw = max(text_w(l, size) for l in lines) + 8
         top = y - size - 1 - (len(lines) - 1) * lh
         mx = x - mw / 2 if anchor == "middle" else (x - 4 if anchor == "start" else x - mw + 4)
+        mark = len(self.labels)
         self.labels.append(f'<rect x="{mx:.0f}" y="{top:.0f}" width="{mw:.0f}" height="{len(lines)*lh + 2}" rx="2" fill="{PAPER}"/>')
         for i, l in enumerate(lines):
             yy = y - (len(lines) - 1 - i) * lh
             self.labels.append(f'<text x="{x}" y="{yy}" fill="{color}" font-size="{size}" font-family="{SANS}" text-anchor="{anchor}">{esc(l)}</text>')
+        self._frame_tail(self.labels, mark, frames)
+
+    # ---- frames (2.5.0) ----------------------------------------------------
+    def _frame_range(self, frames) -> tuple[int, int] | None:
+        if frames is None:
+            return None
+        if isinstance(frames, int) and not isinstance(frames, bool):
+            a, b = frames, frames
+        elif isinstance(frames, (tuple, list)) and len(frames) == 2:
+            a, b = frames
+        else:
+            a = b = None
+        if not (type(a) is int and type(b) is int and 1 <= a <= b):
+            raise ValueError(f"frames must be a frame number >= 1 or (first, last), got {frames!r}")
+        self.frame_count = max(self.frame_count, b)
+        return a, b
+
+    def _framed(self, svg: str, frames) -> str:
+        """Wrap one element in a frame group: shown as drawn in frames first..last, faint after, left out before."""
+        r = self._frame_range(frames)
+        return svg if r is None else f'<g data-frame="{r[0]}-{r[1]}">{svg}</g>'
+
+    def _frame_tail(self, items: list[str], mark: int, frames) -> None:
+        """Join what was appended to `items` since `mark` into one frame group (a label's mask and lines, a zone's parts)."""
+        if frames is None or len(items) == mark:
+            self._frame_range(frames)
+            return
+        items[mark:] = [self._framed("\n".join(items[mark:]), frames)]
+
+    def phase(self, x, y, w, h, title: str, *, size: int = 24, frames=None):
+        """A band behind a run of rows with a large title at its top left (2.5.0): a sequence diagram's \"sign in\" and
+        \"order\". Give frames=(first, last) to show it from its first row's frame and fade it once its rows are over.
+        Leave size + 16 px above the band's first row for the title."""
+        mark = len(self.zones)
+        self.zones.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="rgba(35,47,62,0.03)" stroke="{RULE}" stroke-width="{self.border_w}"/>')
+        self._frame_tail(self.zones, mark, frames)
+        # the title paints with the labels, on a paper mask, so a lifeline that crosses the band does not cross it
+        mark, tw = len(self.labels), text_w(title, size) * 1.1
+        self.labels.append(f'<rect x="{x + 10}" y="{y + 6}" width="{tw + 12:.0f}" height="{size + 8}" rx="3" fill="{PAPER}"/>')
+        self.labels.append(f'<text x="{x + 16}" y="{y + size + 8}" fill="{INK}" font-size="{size}" font-weight="700" font-family="{SANS}">{esc(title)}</text>')
+        self._frame_tail(self.labels, mark, frames)
 
     # ---- nodes -----------------------------------------------------------
     def node(self, x, y, w, h, name, sub: str | None = None, icon: str | None = None, kind: str = "step",
-             tag: str | None = None, name_size: int | None = None, sub_size: int | None = None, icon_color: str = INK):
+             tag: str | None = None, name_size: int | None = None, sub_size: int | None = None, icon_color: str = INK, frames=None):
         """Block node: name (1 line, or list for 2) + optional one-line sublabel (same Ember family, one px smaller, weight 400, muted). icon: AWS alias/stem or generic name."""
         fill, stroke, dash = KIND[kind]
         self._rects.append((x, y, w, h, name if isinstance(name, str) else " / ".join(name))); self._boxes.append(self._rects[-1])
@@ -457,7 +518,7 @@ class Canvas:
             p.append(f'<text x="{tx:.0f}" y="{by + i*(name_size+4):.0f}" fill="{INK}" font-size="{name_size}" font-weight="600" font-family="{SANS}" text-anchor="{anchor}">{esc(l)}</text>')
         if sub:
             p.append(f'<text x="{tx:.0f}" y="{by + (len(names)-1)*(name_size+4) + ss + 5:.0f}" fill="{MUTED}" font-size="{ss}" font-family="{SANS}" text-anchor="{anchor}">{esc(sub)}</text>')
-        self.nodes.append("\n".join(p))
+        self.nodes.append(self._framed("\n".join(p), frames))
 
     def _plate(self, x: float, y: float, side: float, focal: bool) -> str:
         """The bordered square behind a borderless node's icon: accent for the focal node, ink for plate=True."""
@@ -674,6 +735,18 @@ class Canvas:
                     ok = False
                 if not ok:
                     out.append(f"layout {tag} arrow endpoint ({px:.0f},{py:.0f}) touches no node, zone edge, lifeline, or other connector: compute it from the node (x+w, y+h/2 ...)")
+        for (zx, zw, lx, label) in self._zlabels:
+            need = lx + text_w(label, self.zone_size) * 1.1 + 8 - zx    # the title is weight 600: wider than the estimate
+            if need > zw + tol:
+                out.append(f"layout {tag} zone title '{label}' runs past its zone's right border: widen the zone to >= {math.ceil(need)}")
+        if self.target == "video":
+            vw, vh = VIDEO_FRAME
+            if abs(self.w / self.h - vw / vh) > 0.01:
+                out.append(f"size {tag} video canvas {self.w}x{self.h} is not 16:9: make h = w x 9/16 (e.g. 1024x576) so it fills the frame")
+            px = self.name_size * vw / self.w
+            if px < VIDEO_MIN_PX:
+                out.append(f"size {tag} video canvas {self.w}x{self.h}: node names land at {px:.0f} px in a {vw}x{vh} frame "
+                           f"(target >= {VIDEO_MIN_PX} px needs a canvas within {int(self.name_size * vw / VIDEO_MIN_PX)} wide)")
         out += self._check_flows(tag, tol)
         if self.target == "slide":
             aw, ah = SLIDE_AREA; pt = self.name_size * min(aw / self.w, ah / self.h)
@@ -728,7 +801,11 @@ class Canvas:
         return out
 
     # ---- render ----------------------------------------------------------
-    def svg(self) -> str:
+    def svg(self, frame: int | None = None) -> str:
+        """The figure. frame=k (2.5.0): elements of frame k as drawn, of earlier frames faint, of later frames left out;
+        elements given no frames are always drawn. None draws every element as it is."""
+        if frame is not None and not 1 <= frame <= max(1, self.frame_count):
+            raise ValueError(f"frame {frame} is outside 1..{self.frame_count}")
         legend = []
         if self.legend_items:
             ly = self.h - 40
@@ -746,7 +823,8 @@ class Canvas:
                     legend.append(_icon(key, lx, ly - 12, 20, INK))
                 legend.append(f'<text x="{lx+24}" y="{ly+3}" fill="{MUTED}" font-size="{LEGEND_SIZE}" font-family="{SANS}">{esc(text)}</text>')
                 lx += 24 + text_w(text, LEGEND_SIZE) * 1.1 + 32
-        body = "\n".join(self.zones + self.arrows + self.labels + self.nodes + self.overlay + legend)
+        pick = lambda items: _at_frame(items, frame)  # noqa: E731
+        body = "\n".join(pick(self.zones) + pick(self.arrows) + pick(self.labels) + pick(self.nodes) + pick(self.overlay) + legend)
         hl, hw = FLOW_HEAD[self.target]
         flow_markers = "".join(f'\n    <marker id="flow-{num}" markerUnits="userSpaceOnUse" markerWidth="{hl}" markerHeight="{hw}" refX="{hl - 1}" refY="{hw / 2:g}" orient="auto"><polygon points="0 0, {hl} {hw / 2:g}, 0 {hw}" fill="{color}"/></marker>'
                                for _, color, num in self.flows.values())
@@ -769,6 +847,27 @@ class Canvas:
 '''
 
 
+_FRAME_GROUP = re.compile(r'<g data-frame="(\d+)-(\d+)">')
+
+
+def _at_frame(items: list[str], frame: int | None) -> list[str]:
+    """The elements of one paint layer as frame `frame` shows them (see Canvas.svg)."""
+    if frame is None:
+        return items
+    out = []
+    for s in items:
+        m = _FRAME_GROUP.match(s)
+        if m is None:
+            out.append(s)
+        elif frame < int(m.group(1)):
+            continue
+        elif frame > int(m.group(2)):
+            out.append(s.replace(m.group(0), f'<g data-frame="{m.group(1)}-{m.group(2)}" opacity="{FRAME_FAINT}">', 1))
+        else:
+            out.append(s)
+    return out
+
+
 def T(lang: str, ko: str, en: str) -> str:
     """Pick a string by language so one layout renders both ko and en."""
     return ko if lang == "ko" else en
@@ -781,7 +880,9 @@ if __name__ == "__main__":  # python3 awsdiag.py → catalogue of names a spec m
     print("arrow style:", " ".join(ARROW))
     print("node styles: node (boxed) | tile (icon above, borderless) | bare (icon left, borderless); plate=True boxes a monochrome icon (pod, server)")
     print("border weight:", " ".join(f"{k} {v} px" for k, v in BORDER.items()), "(zone borders, boxed nodes, icon plates; every zone border is solid and opaque)")
-    print("targets    :", " ".join(RAMP), "(slide = larger type + a check that names land at >= 12 pt on a titled 16:9 slide)")
+    print("targets    :", " ".join(RAMP), "(slide = larger type + a check that names land at >= 12 pt on a titled 16:9 slide;"
+          " video = 16:9, names >= 28 px in a 1920x1080 frame, PNG at exactly 1920x1080)")
+    print("frames     : frames=n or (first, last) on path/label/node/zone/phase; build.py --frames writes one picture a frame")
     print("flow colors:", " ".join(FLOW_COLORS), "(or #RRGGBB; check() verifies white badge numbers stay readable)")
     print("legend keys (opt-in, only when the reader asks for a key): <node kind> | arrow | arrow:<style> | arrow-dashed | arrow:<style>-dashed | <icon name>")
     print("AWS aliases:", " ".join(sorted(AWS)))

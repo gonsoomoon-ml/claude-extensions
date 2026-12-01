@@ -18,7 +18,8 @@ def test_build_writes_svg_per_language(tmp_path):
     r = build(tmp_path)
     assert r.returncode == 0, r.stderr
     names = sorted(p.name for p in tmp_path.iterdir())
-    assert names == ["gateway-flows-en.svg", "gateway-flows-ko.svg", "training-pipeline-en.svg", "training-pipeline-ko.svg"]
+    assert names == ["frames-example-en.svg", "frames-example-ko.svg", "gateway-flows-en.svg", "gateway-flows-ko.svg",
+                     "training-pipeline-en.svg", "training-pipeline-ko.svg"]
     text = (tmp_path / "training-pipeline-en.svg").read_text(encoding="utf-8")
     assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>') and "local('Amazon Ember')" in text
 

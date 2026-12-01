@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render spec files to standalone SVG (and PNG with --png).
 
-    python3 build.py <spec_dir> [--out DIR] [--langs ko,en] [--only slug,slug] [--strict] [--png] [--scale 2] [--png-dir DIR] [--steps]
+    python3 build.py <spec_dir> [--out DIR] [--langs ko,en] [--only slug,slug] [--strict] [--png] [--scale 2] [--png-dir DIR] [--steps] [--frames]
 
 Every `spec_*.py` in <spec_dir> must define `build(lang) -> list[(slug, Canvas)]`.
 Output: <out>/<slug>-<lang>.svg (default <spec_dir>/out). Each label wider than its box prints
@@ -9,6 +9,8 @@ Output: <out>/<slug>-<lang>.svg (default <spec_dir>/out). Each label wider than 
 --strict makes WARNs fail the build. --png runs finalize.py on each SVG (check, embed fonts, PNG @scale);
 a check failure fails the build. --steps also writes <slug>-<lang>.steps.txt, the numbered step list of a
 flow-mode diagram ("1. Title: description"), for the slide's text box or the prose under the figure.
+--frames (2.5.0) also writes <slug>-f<k>-<lang>.svg for each frame k of a canvas whose elements carry frames=: one picture
+a step of a figure built up in a video. A canvas with target="video" is exported at exactly 1920 x 1080 (its own scale).
 """
 import argparse, importlib.util, pathlib, sys
 
@@ -26,6 +28,7 @@ def main() -> int:
     ap.add_argument("--scale", type=float, default=2.0)
     ap.add_argument("--png-dir", type=pathlib.Path, help="default: next to each SVG")
     ap.add_argument("--steps", action="store_true", help="write the numbered step list of each flow-mode diagram as <slug>-<lang>.steps.txt")
+    ap.add_argument("--frames", action="store_true", help="also write one picture a frame, <slug>-f<k>-<lang>.svg, for canvases with frames=")
     a = ap.parse_args()
 
     spec_dir = a.spec_dir.resolve(); out = (a.out or spec_dir / "out").resolve(); out.mkdir(parents=True, exist_ok=True)
@@ -36,6 +39,7 @@ def main() -> int:
     if not specs:
         print(f"no spec_*.py in {spec_dir}", file=sys.stderr); return 2
     written: list[pathlib.Path] = []
+    scales: dict[pathlib.Path, float] = {}   # per-file PNG scale: a video canvas fills 1920 px
     for f in specs:
         spec = importlib.util.spec_from_file_location(f.stem, f); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         for lang in langs:
@@ -43,6 +47,11 @@ def main() -> int:
                 if only and slug not in only: continue
                 for issue in canvas.check(): awsdiag._warn(issue)
                 path = out / f"{slug}-{lang}.svg"; path.write_text(canvas.svg(), encoding="utf-8"); written.append(path)
+                if a.frames and canvas.frame_count:
+                    for k in range(1, canvas.frame_count + 1):
+                        fp = out / f"{slug}-f{k}-{lang}.svg"; fp.write_text(canvas.svg(frame=k), encoding="utf-8"); written.append(fp)
+                        if canvas.target == "video": scales[fp] = awsdiag.VIDEO_FRAME[0] / canvas.w
+                if canvas.target == "video": scales[path] = awsdiag.VIDEO_FRAME[0] / canvas.w
                 if a.steps and canvas.steps:
                     (out / f"{slug}-{lang}.steps.txt").write_text(canvas.steps_text() + "\n", encoding="utf-8")
                 print("svg", slug, lang)
@@ -52,7 +61,7 @@ def main() -> int:
         if a.strict: return 1
     if a.png:
         for path in written:
-            argv = [str(path), "--scale", str(a.scale)] + (["--png-dir", str(a.png_dir)] if a.png_dir else [])
+            argv = [str(path), "--scale", str(scales.get(path, a.scale))] + (["--png-dir", str(a.png_dir)] if a.png_dir else [])
             if finalize.main(argv) != 0: return 1
     return 0
 
