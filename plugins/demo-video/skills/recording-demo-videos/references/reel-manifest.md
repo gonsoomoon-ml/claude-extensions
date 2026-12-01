@@ -64,3 +64,27 @@ A segment may carry a voice, and a segment may be a picture instead of a clip. A
 - A voice track shorter than about 3 s that has to be compressed comes out quieter than the target, with a warning.
 
 The schedule's rules, the checks and their limits are in [voice-and-highlight.md](voice-and-highlight.md).
+
+## Builds: a diagram step by step (1.8.0)
+
+A sequence diagram whose requests appear one by one, each with its sentence, is one `"steps"` segment. Draw one picture a
+step (the current request dark, the earlier ones faint, the later ones hidden; cloud-diagram's `build.py` draws them
+from one spec, one picture a step) and synthesize one voice a step.
+
+```json
+{"steps": ["fig/flow-step1.png", "fig/flow-step2.png", "fig/flow-step3.png"],
+ "voices": ["voice/flow1.mp3", "voice/flow2.mp3", "voice/flow3.mp3"],
+ "seconds": 1, "voice_at": 0.3, "dissolve": 0.25}
+```
+
+| Field | Meaning |
+|---|---|
+| `steps` | two or more pictures, in order |
+| `voices` | one voice a step (or none): each picture is held until its voice has ended, and the next voice starts after `voice_gap` |
+| `seconds` | each picture's least length, before its hold (default 1) |
+| `voice_at` | where the first voice starts in the first picture; the others start with their picture |
+| `dissolve` | seconds each picture takes to dissolve in from the one before it (default 0.25; 0 is a hard cut) |
+
+The build is written out as picture segments before anything is checked: no fade between its steps, its own `fade_in` and
+`fade_out` on its first and last pictures, and each step a scene of its own in the plan (`check_demo.py review` gives each
+its still). One sentence a step reads better than one long voice cut at the commas: each sentence ends as a sentence.

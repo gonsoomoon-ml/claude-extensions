@@ -7,32 +7,41 @@
 // renderer keeps text crisp under the camera zoom; xterm's fit over-estimates columns for some fonts, so the glyph
 // advance is measured and the terminal resized; TUI dialogs render at the bottom, so a narrower terminal (cols) keeps
 // them inside the zoom; keyboard.type drops Hangul, so text goes through xterm's paste path.
+// 1.8.0: xterm 5 (ttyd 1.7.x) has no setOption, so options go through t.options there (start ttyd with
+// -t rendererType=dom); lineHeight and padLeft are options (a red box's 8 px border drawn inward covers the first letter
+// when the text starts at x 5); rowBoxes() measures rows to box one line each without touching the next, and
+// sideNotes() writes a label beside a row (a step number, a count) in the page itself.
 
 export const TERM_URL = 'http://127.0.0.1:7681/';
 
-export async function openTerminal(page, siteUrl = TERM_URL, { fontSize = 22, cols: wantCols = 0, font = 'NanumGothicCoding, DejaVu Sans Mono, monospace', background = '#0b0f14' } = {}) {
+export async function openTerminal(page, siteUrl = TERM_URL, { fontSize = 22, lineHeight = 1.1, padLeft = 0, cols: wantCols = 0, font = 'NanumGothicCoding, DejaVu Sans Mono, monospace', background = '#0b0f14' } = {}) {
   await page.goto(siteUrl, { waitUntil: 'load' });
   await page.waitForSelector('.xterm', { timeout: 15000 });
   await page.waitForTimeout(1500);
-  await page.evaluate(([fs, ff, bg]) => {
+  await page.evaluate(([fs, lh, ff, bg]) => {
     const t = window.term;
-    t.setOption('rendererType', 'dom'); t.setOption('fontSize', fs); t.setOption('lineHeight', 1.1);
-    t.setOption('fontFamily', ff); t.setOption('cursorBlink', false);
-    t.setOption('theme', { background: bg, foreground: '#e8edf2', cursor: '#e8edf2', selection: '#2a3a55' });
+    // xterm 4 has setOption; xterm 5 (ttyd 1.7.x) has an options object and takes its renderer from ttyd's -t flag
+    const set = (k, v) => (typeof t.setOption === 'function' ? t.setOption(k, v) : (t.options[k] = v));
+    if (typeof t.setOption === 'function') set('rendererType', 'dom');
+    set('fontSize', fs); set('lineHeight', lh);
+    set('fontFamily', ff); set('cursorBlink', false);
+    set('theme', { background: bg, foreground: '#e8edf2', cursor: '#e8edf2', selection: '#2a3a55', selectionBackground: '#2a3a55' });
     window.dispatchEvent(new Event('resize'));
-  }, [fontSize, font, background]);
+  }, [fontSize, lineHeight, font, background]);
+  if (padLeft > 0) await page.addStyleTag({ content: `.xterm { padding-left: ${padLeft}px !important; }` });
   await page.waitForTimeout(600);
-  await page.evaluate((wantCols) => {
+  await page.evaluate(([wantCols, padLeft]) => {
     const t = window.term; const probe = document.createElement('span');
+    const get = k => (typeof t.getOption === 'function' ? t.getOption(k) : t.options[k]);
     probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;left:0;top:0';
-    probe.style.fontFamily = t.getOption('fontFamily'); probe.style.fontSize = t.getOption('fontSize') + 'px';
+    probe.style.fontFamily = get('fontFamily'); probe.style.fontSize = get('fontSize') + 'px';
     probe.textContent = 'M'.repeat(100); document.body.appendChild(probe);
     const cw = probe.getBoundingClientRect().width / 100; probe.remove();
-    let cols = Math.floor((window.innerWidth - 20) / cw);
+    let cols = Math.floor((window.innerWidth - 20 - padLeft) / cw);
     if (wantCols > 0) cols = Math.min(cols, wantCols);
     if (cw > 1 && cols < t.cols) t.resize(cols, t.rows);
     window.__termCols = { cw, cols: t.cols, rows: t.rows };
-  }, wantCols);
+  }, [wantCols, padLeft]);
   await page.waitForTimeout(500);
   console.log('terminal', JSON.stringify(await page.evaluate(() => window.__termCols)));
 }
@@ -99,3 +108,44 @@ export async function markRows(rec, page, key, firstNeedle, lastNeedle, label) {
   if (!found) return rec.markRect(key, null, label, `${firstNeedle} not on screen`);
   return rec.markRect(key, found.rect ?? undefined, label, undefined, undefined, found.text);   // off the frame: no rect
 }
+
+/** One highlight box per terminal row, in frame pixels, for a clip script's "box" (1.8.0). specs: [[needle, nth], ...]
+ *  (nth counts the rows that contain the needle, from 1, so two identical lines can be told apart). Each box runs from
+ *  x 14 to 14 px past the row's last letter and from 1 px above the row to 1 px below it plus `grow`, so the border,
+ *  drawn 8 px inward, sits in the gap between rows: give the terminal lineHeight >= 1.5 and padLeft >= 24 for that gap.
+ *  Measure with the camera at rest and unzoomed (rec.reset()), where page pixels are frame pixels. A spec whose row is not
+ *  on screen comes back with missing: true and no box. */
+export const rowBoxes = (page, specs, { grow = 0 } = {}) => page.evaluate(([specs, grow]) => {
+  const rows = [...document.querySelectorAll('.xterm-rows > div')];
+  return specs.map(([needle, nth = 1]) => {
+    const r = rows.filter(x => x.textContent.includes(needle))[nth - 1];
+    if (!r) return { needle, nth, missing: true };
+    const range = document.createRange(); range.selectNodeContents(r);
+    const right = Math.max(...[...range.getClientRects()].filter(x => x.width > 0).map(x => x.right));
+    const b = r.getBoundingClientRect();
+    return { needle, nth, text: r.textContent.replace(/\s+$/, ''), row: { top: b.top, bottom: b.bottom, right },
+             box: [14, Math.round(b.top) - 1, Math.round(right), Math.round(b.bottom - b.top) + 2 + grow] };
+  });
+}, [specs, grow]);
+
+/** Labels beside rows, drawn in the page so the camera films them (1.8.0): items [{needle, nth, text, color}], all at
+ *  one x (default: 70 px past the widest of those rows). Replaces the labels shown before; sideNotes(page, []) clears. */
+export const sideNotes = (page, items, { x = null, font = 'bold 30px NanumSquare, NanumGothic, sans-serif' } = {}) =>
+  page.evaluate(([items, x, font]) => {
+    document.querySelectorAll('.demo-side-note').forEach(e => e.remove());
+    const rows = [...document.querySelectorAll('.xterm-rows > div')];
+    const found = items.map(it => ({ it, r: rows.filter(x => x.textContent.includes(it.needle))[(it.nth || 1) - 1] }))
+      .filter(f => f.r);
+    const rightOf = r => { const g = document.createRange(); g.selectNodeContents(r);
+      return Math.max(...[...g.getClientRects()].filter(q => q.width > 0).map(q => q.right)); };
+    const left = x ?? Math.round(Math.max(0, ...found.map(f => rightOf(f.r))) + 70);
+    for (const { it, r } of found) {
+      const b = r.getBoundingClientRect(), d = document.createElement('div');
+      d.className = 'demo-side-note'; d.textContent = it.text;
+      d.style.cssText = `position:fixed;left:${left}px;top:${b.top}px;height:${b.height}px;line-height:${b.height}px;` +
+        `font:${font};white-space:nowrap;z-index:50;color:${it.color || '#ffd60a'}`;
+      document.body.appendChild(d);
+    }
+    return { x: left, shown: found.length, missing: items.length - found.length };
+  }, [items, x, font]);
+

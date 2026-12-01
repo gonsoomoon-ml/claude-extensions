@@ -20,6 +20,9 @@ A reel segment may carry a narration (1.4.0): "voice": <audio file>, "voice_at":
 a segment may also be a picture, {"image": <png>, "seconds": <n>}. The reel then holds a segment's last frame until
 its voice has ended (see schedule), mixes the voices into one track at -16 LUFS ("loudness") and writes
 <out stem>.voice.json with the measured times. A manifest with no "voice" and no "image" runs as before.
+1.8.0: a segment may be a build of pictures, {"steps": [<png>, ...], "voices": [<audio>, ...], "seconds": 1,
+"voice_at": 0.3, "dissolve": 0.25}: one picture a voice (a diagram drawn one step more each time), each picture
+held until its voice has ended, the next one dissolving in from it; only the build's outer edges fade (expand_steps).
 Nothing about the recorded UI is altered; only overlays are added. Temp files are removed when each command ends.
 
 Look (fixed here so every clip of a set matches; change the constants, re-run every clip):
@@ -50,6 +53,7 @@ Script JSON:
      {"at": 41.0, "text": "…", "dur": 5.5},         # raw seconds; dur = end the caption before the next action
      {"at": "shot:table", "text": "…", "pos": "top"}  # caption at the top when the lower third hides the evidence
    ]}
+  1.8.0: "top_y": 24 beside "beats" moves this clip's top captions ("pos": "top") from y 120 up to y 24.
   Highlight boxes (1.4.0): a beat may add "box": [x, y, w, h] | [[x, y, w, h], ...] | "shot:<key>[#n]" | "mark:<key>[#n]"
   (frame pixels; the last two use the camlog entry's rect, grown by the border + 4 px). A red border (8 px, a dark line
   outside it) shows from the caption's start + "box_delay" (default 1.4 / speed + 0.2 s on a "shot:" anchor, else 0) to its end,
@@ -104,6 +108,9 @@ BEAT_SIZE = 34
 BEAT_BORDER = 18
 BEAT_X = 96                # the caption text's left edge, both looks
 BEAT_Y_BOTTOM, BEAT_Y_TOP = H - 150, 120   # caption y; caption_y() writes them as drawtext takes them, "h-150" and "120"
+# 1.8.0: a script's "top_y" moves the top caption (its text's y) for that clip, e.g. 24 to sit on a terminal's first row
+# instead of rows 3-4: at y 120 it hid the command line and the read call a scene was about (a terminal demo, 2026-12-01)
+BEAT_Y_TOP_DEFAULT, TOP_Y_RANGE = 120, (18, 400)
 # the large look (1.7.0): read on a phone held upright, where a 34 px letter is under 7 pt (44 px: 8.9 pt). It was 54 px
 # (11 pt) in the first sample; the box covered too much of the screen, and the user asked for it a little smaller.
 LARGE_SIZE, LARGE_BORDER, LARGE_SPACING = 44, 20, 10
@@ -430,11 +437,25 @@ def beat_layout(beats: list[dict], log: list[dict], *, start: float, end: float,
     return layout
 
 
+def set_top_y(value) -> None:
+    """The top caption's text y for the clip at hand (1.8.0): a script's "top_y", else 120. Between 18 (the box's upper
+    edge stays in the frame) and 400."""
+    global BEAT_Y_TOP
+    if value is None:
+        BEAT_Y_TOP = BEAT_Y_TOP_DEFAULT
+        return
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not TOP_Y_RANGE[0] <= value <= TOP_Y_RANGE[1]:
+        raise SystemExit(f'"top_y" must be a number from {TOP_Y_RANGE[0]} to {TOP_Y_RANGE[1]}, got {value!r}')
+    BEAT_Y_TOP = int(value)
+
+
 def story_layout(story: dict, log: list[dict], *, start: float, end: float, speed: float, title=None,
                  option: str | None = None) -> tuple[list[dict], str]:
     """(beat_layout, look) of a clip script as the clip step draws it: with the script's own caption look, its own
     "pos" as the default of its beats, and the large look's lines. The checks (boxes, captions, brief) use this too, so
-    they refuse what the clip step refuses and nothing else. `title` and `option` are the clip command's own."""
+    they refuse what the clip step refuses and nothing else. `title` and `option` are the clip command's own.
+    1.8.0: it also sets the top caption's y from the script's "top_y" (set_top_y)."""
+    set_top_y(story.get("top_y"))
     look = caption_look(story, option)
     wrap = need_pillow("the large caption look").wrap if look == "large" else None
     layout = beat_layout(story.get("beats") or [], log, start=start, end=end, speed=speed,
@@ -443,22 +464,24 @@ def story_layout(story: dict, log: list[dict], *, start: float, end: float, spee
 
 
 def report_covered(raw: Path, layout: list[dict], log: list[dict], beats: list[dict], *, start: float, speed: float,
-                   look: str) -> None:
+                   look: str) -> list[dict] | None:
     """One line on stderr for each caption of a clip that lies on something (captions.flags: text, what changes, the
     pointer, a pressed element), measured on the raw take; the caption is not moved. Without Pillow one line says the
-    captions were not measured."""
+    captions were not measured. 1.8.0: returns the flagged captions ([] when none, None when not measured) for the
+    clip's <out>.flags.json, which the reel reads."""
     if not any(item["caption"] for item in layout):
-        return
+        return []
     captions = need_pillow()
     if captions is None:
         print("clip: captions not measured (Pillow is not installed): what they cover is not checked", file=sys.stderr)
-        return
+        return None
     try:   # advice only: nothing that goes wrong in it may cost a clip that would be cut without it
         rows = captions.measure(raw, layout, log, start=start, speed=speed, look=look, beats=beats,
                                 take_end=stream_seconds(raw, "v") or probe_duration(raw))   # the picture's length, not the sound's
     except (Exception, SystemExit) as error:
         print(f"clip: captions not measured ({error}): what they cover is not checked", file=sys.stderr)
-        return
+        return None
+    flagged = []
     for row in rows:
         found = captions.flags(row, row["pos"])
         if found:
@@ -466,6 +489,9 @@ def report_covered(raw: Path, layout: list[dict], log: list[dict], beats: list[d
             change = "none" if band["change"] is None else f"{band['change']:g} %"
             print(f"clip: caption {row['beat']} flagged: {', '.join(found)} ({row['pos']}: text {band['cover']:g} %, "
                   f"change {change}): {row['text']!r}", file=sys.stderr)
+            flagged.append({"beat": row["beat"], "text": row["text"], "pos": row["pos"], "flags": found,
+                            "cover": band["cover"], "change": band["change"]})
+    return flagged
 
 
 def read_camlog(raw: Path) -> list[dict]:
@@ -501,7 +527,36 @@ def build_clip(raw: Path, out: Path, title: str | None, subtitle: str | None, st
     speed = float(story.get("speed", DEFAULT_SPEED)) if story else DEFAULT_SPEED  # beat "at" stays raw seconds
     with tempfile.TemporaryDirectory(prefix="edit-") as tmp_name:  # drawtext files; removed when the encode is done
         tmp = Path(tmp_name)
-        _encode_clip(raw, out, title, subtitle, tag, start, end, captions, story, log, shots, speed, tmp, look, wrap)
+        flagged = _encode_clip(raw, out, title, subtitle, tag, start, end, captions, story, log, shots, speed, tmp, look, wrap)
+    write_clip_flags(out, script, raw, story, flagged)
+
+
+def write_clip_flags(out: Path, script: Path | None, raw: Path, story: dict | None, flagged: list[dict] | None) -> None:
+    """<out>.flags.json beside a scripted clip (1.8.0): its flagged captions (as report_covered printed them) and its
+    flagged highlight boxes (check_demo.py boxes, measured on the raw take), so `reel` can count them in its warnings.
+    A terminal demo (2026-12-01) shipped a caption over the command line and a box over a row's letters: both lines
+    were printed when the clips were cut, above the one JSON line that was read, and `boxes` was never run."""
+    sidecar = out.with_suffix(".flags.json")
+    if not story or not story.get("beats"):
+        sidecar.unlink(missing_ok=True)
+        return
+    boxes, boxes_measured = [], True
+    if script is not None and any("box" in b for b in story["beats"]):
+        try:   # advice only, as for captions: a clip that is cut is never lost to its check
+            import check_demo  # noqa: PLC0415  (Pillow; and check_demo imports this module)
+            boxes = [b for b in check_demo.measure_boxes(script, raw)["boxes"] if b["flags"]]
+        except (Exception, SystemExit) as error:
+            boxes_measured = False
+            print(f"clip: boxes not measured ({error}): run check_demo.py boxes", file=sys.stderr)
+    for b in boxes:
+        print(f"clip: box {b['box']} of beat {b['beat']} flagged: {', '.join(b['flags'])} (std {b['std']:g}, "
+              f"change {b['change']:g}): {b['text']!r}", file=sys.stderr)
+    write_json_atomic(sidecar, {"clip": str(out), "script": str(script) if script else None,
+                                "captions_measured": flagged is not None, "boxes_measured": boxes_measured,
+                                "captions": flagged or [], "boxes": boxes})
+    if flagged or boxes:
+        print(f"clip: {len(flagged or [])} caption(s) and {len(boxes)} box(es) flagged: look at them before the reel "
+              f"({sidecar.name})", file=sys.stderr)
 
 
 def _encode_clip(raw: Path, out: Path, title, subtitle, tag, start: float, end: float, captions: bool,
@@ -524,7 +579,7 @@ def _encode_clip(raw: Path, out: Path, title, subtitle, tag, start: float, end: 
         # the times in the finished clip, for a reel's voice_at; printed for a script that uses a 1.4.0 field only
         times = any(k in b for b in story["beats"] for k in NEW_BEAT_FIELDS)
         layout, _ = story_layout(story, log, start=start, end=end, speed=speed, title=title, option=look)
-        report_covered(raw, layout, log, story["beats"], start=start, speed=speed, look=look)
+        flagged = report_covered(raw, layout, log, story["beats"], start=start, speed=speed, look=look)
         for i, item in enumerate(layout):
             b = item["beat"]
             if item["caption"] is None:
@@ -574,6 +629,7 @@ def _encode_clip(raw: Path, out: Path, title, subtitle, tag, start: float, end: 
            "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", str(out)]
     run(cmd)
     print(json.dumps({"out": str(out), "seconds": round(rel(end), 2), "captions": placed}))
+    return flagged if story and story.get("beats") else None
 
 
 def probe_size(path: Path) -> str:
@@ -594,7 +650,7 @@ def build_reel(spec: Path, out: Path, copy: bool = False) -> None:
     A manifest with a "voice" or an "image" on any segment is a narrated reel (build_narrated_reel); the rest of this
     function is the 1.3.0 reel, unchanged."""
     cfg = json.loads(spec.read_text())
-    if any("voice" in seg or "image" in seg for seg in cfg["segments"]):
+    if any("voice" in seg or "image" in seg or "steps" in seg for seg in cfg["segments"]):
         if copy:
             raise SystemExit("reel: --copy cannot carry voices or picture segments; leave it out")
         build_narrated_reel(spec, out)
@@ -705,6 +761,53 @@ def _manifest_object(pairs: list) -> dict:
     return obj
 
 
+STEP_DISSOLVE = 0.25   # seconds one build picture takes to dissolve into the next ("dissolve"; 0 = a hard cut)
+
+
+def expand_steps(cfg: dict) -> dict:
+    """A narrated reel's manifest with every "steps" segment written out as picture segments (1.8.0). The build
+    {"steps": [p1, p2, ...], "voices": [v1, v2, ...], "seconds": s, "voice_at": a, "dissolve": d} becomes one picture
+    segment a step: p_k for s seconds with v_k (the first at a, the others at 0, so each picture waits for its voice and
+    the next starts after voice_gap), no fade between steps (the build's own fade_in and fade_out stay on its first and
+    last pictures) and p_k dissolving in from p_(k-1) over its first d seconds. Made for a sequence diagram whose
+    requests appear one by one, each with its sentence (a terminal demo, 2026-12-01: five pictures, five sentences)."""
+    segments = []
+    for n, seg in enumerate(cfg["segments"], 1):
+        if "steps" not in seg:
+            segments.append(seg)
+            continue
+        steps, voices = seg["steps"], seg.get("voices")
+        if not isinstance(steps, list) or len(steps) < 2 or not all(isinstance(s, str) for s in steps):
+            raise SystemExit(f'reel: refused before encoding:\n  segment {n}: "steps" needs a list of two or more pictures')
+        if any(k in seg for k in ("file", "image", "voice")):
+            raise SystemExit(f'reel: refused before encoding:\n  segment {n}: a "steps" segment takes "voices", '
+                             f'not "file", "image" or "voice"')
+        if voices is not None and (not isinstance(voices, list) or len(voices) != len(steps)):
+            raise SystemExit(f'reel: refused before encoding:\n  segment {n}: "voices" needs one voice a step '
+                             f'({len(steps)}), got {len(voices) if isinstance(voices, list) else voices!r}')
+        dissolve = _number(seg.get("dissolve", STEP_DISSOLVE))
+        seconds = _number(seg.get("seconds", 1))
+        if dissolve is None or dissolve < 0 or seconds is None or seconds <= 0 or dissolve > seconds:
+            raise SystemExit(f'reel: refused before encoding:\n  segment {n}: "seconds" must be above 0 and '
+                             f'"dissolve" from 0 to "seconds"')
+        for k, picture in enumerate(steps):
+            part = {"image": picture, "seconds": seconds}
+            if voices is not None:
+                part.update(voice=voices[k], voice_at=seg.get("voice_at", 0) if k == 0 else 0)
+            if k > 0:
+                part["fade_in"] = 0
+                if dissolve > 0:
+                    part.update(dissolve_from=steps[k - 1], dissolve=dissolve)
+            elif "fade_in" in seg:
+                part["fade_in"] = seg["fade_in"]
+            if k < len(steps) - 1:
+                part["fade_out"] = 0
+            elif "fade_out" in seg:
+                part["fade_out"] = seg["fade_out"]
+            segments.append(part)
+    return {**cfg, "segments": segments}
+
+
 def _number(value) -> float | None:
     try:
         return float(value)
@@ -783,6 +886,12 @@ def _narrated_segments(cfg: dict) -> tuple[list[dict], tuple[int, int]]:
         item = {"name": src.stem, "src": src, "image": is_image, "start": start, "seconds": seconds,
                 "fade_in": float(seg.get("fade_in", fade)), "fade_out": float(seg.get("fade_out", fade)),
                 "group": seg.get("group")}
+        if is_image and seg.get("dissolve_from"):
+            before = Path(str(seg["dissolve_from"]))
+            if stream_seconds(before, "v", picture=True) is None:
+                problems.append(f"{label}: cannot read the step before it, {before}, as a picture")
+                continue
+            item.update(dissolve_from=before, dissolve=float(seg["dissolve"]))
         if seg.get("voice") is not None:
             if not isinstance(seg["voice"], str):
                 problems.append(f'{label}: one voice per segment ("voice" holds {len(seg["voice"])} values)'
@@ -824,6 +933,15 @@ def _encode_narrated_part(seg: dict, hold: float, size: tuple[int, int], part: P
         vf = [f"scale={w}:{h}:force_original_aspect_ratio=decrease", f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2",
               "setsar=1", f"fps={FPS}", "format=yuv420p"]
         length = ["-frames:v", str(math.ceil(total * FPS - 1e-6))]
+        if seg.get("dissolve_from"):
+            # a build step (expand_steps): the previous picture dissolves into this one over its first seconds
+            d, fit = seg["dissolve"], ",".join(vf)
+            graph = (f"[0:v]{fit}[a];[1:v]{fit}[b];[a][b]blend=all_expr='A*(1-min(T/{d:g},1))+B*min(T/{d:g},1)'"
+                     + ("," + ",".join(fades) if fades else "") + "[v]")
+            run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-i", str(seg["dissolve_from"]),
+                 *src, "-filter_complex", graph, "-map", "[v]", "-an", *length,
+                 "-c:v", "libx264", "-preset", "slow", "-crf", "19", str(part)])
+            return
     else:
         src = ["-ss", f"{seg['start']:.3f}", "-to", f"{seg['start'] + seg['seconds']:.3f}", "-i", str(seg["src"])]
         vf = ["setsar=1", f"fps={FPS}", "format=yuv420p"]
@@ -909,6 +1027,28 @@ def _voices_off_plan(voices: list[dict], lengths: list[float], gap: float, tail:
     return None
 
 
+def clip_flag_warnings(segs: list[dict]) -> list[str]:
+    """One warning for each clip segment whose <clip>.flags.json (written when it was cut, 1.8.0) holds a flagged
+    caption or box, or says they were not measured."""
+    out = []
+    for n, s in enumerate(segs, 1):
+        sidecar = Path(s["src"]).with_suffix(".flags.json")
+        if s["image"] or not sidecar.is_file():
+            continue
+        try:
+            report = json.loads(sidecar.read_text())
+        except (OSError, ValueError):
+            out.append(f"segment {n} ({s['name']}): cannot read {sidecar.name}")
+            continue
+        caps, boxes = len(report.get("captions") or []), len(report.get("boxes") or [])
+        if caps or boxes:
+            out.append(f"segment {n} ({s['name']}): {caps} caption(s) and {boxes} box(es) flagged when the clip was cut "
+                       f"({sidecar.name})")
+        if not report.get("captions_measured", True) or not report.get("boxes_measured", True):
+            out.append(f"segment {n} ({s['name']}): its captions or boxes were not measured ({sidecar.name})")
+    return out
+
+
 def build_narrated_reel(spec: Path, out: Path) -> None:
     """A reel whose segments may carry a voice and may be pictures; writes <out> and <out stem>.voice.json.
 
@@ -919,7 +1059,7 @@ def build_narrated_reel(spec: Path, out: Path) -> None:
     start of its part plus voice_at, so the sound cannot drift from the picture over a long reel. The plan gives each
     segment its measured start, length and hold, and a clip segment its "window" (the seconds of the clip it shows).
     """
-    cfg = json.loads(spec.read_text(), object_pairs_hook=_manifest_object)
+    cfg = expand_steps(json.loads(spec.read_text(), object_pairs_hook=_manifest_object))
     segs, size = _narrated_segments(cfg)
     gap, tail = float(cfg.get("voice_gap", VOICE_GAP)), float(cfg.get("voice_tail", VOICE_TAIL))
     target = float(cfg.get("loudness", VOICE_LOUDNESS))
@@ -965,6 +1105,7 @@ def build_narrated_reel(spec: Path, out: Path) -> None:
     warnings += [f"segment {v['segment'] + 1} ({v['name']}): a voice of {v['end'] - v['start']:.1f} s, over {WARN_VOICE:g} s"
                  for v in voices if v["end"] - v["start"] > WARN_VOICE]
     warnings += [note] if note else []
+    warnings += clip_flag_warnings(segs)
     r4 = lambda t: round(t, 4)  # noqa: E731
     plan_path = out.with_suffix(".voice.json")
     write_json_atomic(plan_path, {

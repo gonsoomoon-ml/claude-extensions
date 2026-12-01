@@ -263,3 +263,17 @@ Captions and the subtitle file (2026-11-28). Run: the tests of `tests/test_capti
 Frame text and `brief` (2026-11-28). Run: the frame text of a test page at `1920x1080` and `--layout 1280x720` (text inside and outside the zoom, a list cut by `overflow`, hidden elements, a text and a password field, terminal rows split into spans, a reload, a storyboard that throws); `brief` on synthetic takes in its three modes; and `brief --script` on 24 real takes with their 78 caption scripts, against the narrated reel made from them. On those takes a line over its budget and a frame held for that line went together for 57 of 60 lines (the other three were within 2 characters of the budget), the budget was on the safe side by a median 0.7 s, and the two rows where the reel had stopped a moving screen were `"live": true`, with six more. Not run: frame text on those real takes (they were recorded before the recorder kept it), a page with an `iframe` or a shadow root, and no video has been made with these rows yet.
 
 Run on 2026-11-24 on synthetic clips and one real take of a small page: `clip` with `box` in three forms, `box_dur` and `hold`; `voice` (its refusals and its cache) with a stand-in `aws` that writes a tone; `reel` with a picture segment, voices and a group; `audit`, `boxes` and `sheet` on that reel. Speech synthesis itself, the AWS permission and `markRows` on a live terminal were not run for this document; they are described from the code and its tests. Also run on 2026-11-24: the held caption and its box on the counted last frame of 84 synthetic clips (25 and 30 fps, three speeds), the camera check on boxes anchored to a shot, a mark, a note and seconds, `sheet` placing each box at its own time on a synthetic reel and on a copy of a real 70-row plan given its windows, and the three ways of the loudness step on tone tracks.
+
+## Captions over a terminal, and the flags file (1.8.0)
+
+- `"top_y"` beside `"beats"` moves that clip's top captions (`"pos": "top"`) from y 120 to the given y (18 to 400).
+  On a terminal the rows at y 100-200 are often the command and the first call a scene is about; `"top_y": 24` puts the
+  caption on the banner instead. It covers the banner: `captions` still flags it, and that flag can be accepted.
+- A caption at the bottom that stays while a long answer grows into its band covers the last lines: end it (`"dur"`)
+  before the output reaches the band. `captions` flags it with `change`.
+- The clip step writes `<clip>.flags.json` beside the clip: its flagged captions and, when a beat has a `"box"`, its
+  flagged boxes (measured as `check_demo.py boxes` does). It prints one line for each above its JSON line and a summary
+  line. The reel turns every clip's flags into warnings (`segment N (name): 1 caption(s) and 2 box(es) flagged`).
+  A box over a table row is flagged `crosses` by the table's column lines; a box whose border crosses letters is not
+  acceptable: grow the gap between rows (`lineHeight`) or move the box.
+

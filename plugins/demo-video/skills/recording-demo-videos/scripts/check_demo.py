@@ -7,6 +7,8 @@
   python3 check_demo.py sheet reel.mp4 --plan reel.voice.json --texts texts.json [--boxes boxes/*.json] --out review/
   python3 check_demo.py brief raw/take.webm --out brief/take/ [--script scripts/take.1.json ...] [--speed 1.25]
                         [--voices voice/voice.json] [--rate 7.6] [--every 5]
+  python3 check_demo.py review reel.mp4 --plan reel.voice.json --out review/ [--lines lines.json] [--marks marks.json]
+                        [--stills 3]
 
 audit  The reel's own sound against its plan (<reel stem>.voice.json, written by `edit_demo.py reel`). Speech is found
        with ffmpeg's silencedetect (-35 dB; 0.35 s of silence parts two voices), in the reel and in each voice file:
@@ -63,6 +65,14 @@ brief  What a take shows, for writing its captions and its narration from what w
        record_demo.mjs: "text" as the row starts, "text_end" as the camera leaves, "texts" kept by rec.text, each
        mark's text) and the camlog's marks and notes inside it. Reads only; a take without frame text gives rows without
        text, with one line on stderr. A budget is information: nothing stops on it.
+review  Scene by scene, for a person who cannot copy text back (1.8.0): one PNG a scene (a run of plan segments with
+       one name; a picture is one scene, so each step of a build is its own), --stills of them for a clip scene (at
+       25 %, 60 % and 92 % of it by default), each with a yellow band under it: "S6-2 / 13  chB  0:41-0:59". Letter
+       badges (A, B, C ...) go where marks.json puts them: {"S06-2": {"A": [x, y], ...}}, frame pixels, so the person
+       answers "B: ...". Writes <out>/S01.png ... and <out>/notes.md: a table of every scene with its time and its
+       narration (the written lines, by voice file stem, from --lines) and empty columns for the feedback, the fix and
+       its state. Send one scene, wait for "ok" or a letter and a remark, write it down, then the next; fix all at the
+       end (SKILL.md, Review). Reads the reel and the plan only.
 Exit codes: 0 done (audit: passed), 1 a problem or input that cannot be read (a box the clip step would refuse stops
 `boxes` with that step's message), 2 a usage error.
 """
@@ -1056,6 +1066,76 @@ def build_brief(take: Path, out: Path, *, scripts: list[Path] = (), speed: float
     return report
 
 
+# ---------------------------------------------------------------- review: one still a scene, for a person to answer
+
+REVIEW_STILLS = (0.25, 0.6, 0.92)   # where in a clip scene its stills are taken (a picture scene: 0.6 only)
+REVIEW_BAND, REVIEW_BADGE = 56, 24   # the yellow band's height under a still, a badge's radius (px)
+
+
+def review_scenes(plan: dict) -> list[dict]:
+    """The plan's segments joined into scenes: consecutive segments with one name (a card cut in two for two voices)
+    are one scene. Each: name, start, end, picture (a picture segment, no window), voices (indexes into plan voices)."""
+    scenes = []
+    for i, s in enumerate(plan["segments"]):
+        if scenes and scenes[-1]["name"] == s["name"] and scenes[-1]["end"] >= s["start"] - 1e-3:
+            scenes[-1]["end"] = s["start"] + s["seconds"]
+            scenes[-1]["segments"].append(i)
+            continue
+        scenes.append({"name": s["name"], "start": s["start"], "end": s["start"] + s["seconds"],
+                       "picture": "window" not in s, "segments": [i]})
+    for sc in scenes:
+        sc["voices"] = [k for k, v in enumerate(plan.get("voices", [])) if v.get("segment") in sc["segments"]]
+    return scenes
+
+
+def _clock(t: float) -> str:
+    return f"{int(t // 60)}:{int(t % 60):02d}"
+
+
+def review(reel: Path, plan_path: Path, out: Path, *, lines: dict | None = None, marks: dict | None = None,
+           stills: int = 3) -> dict:
+    """The review stills and notes.md (see the module docstring). Returns {"scenes": n, "stills": [...]}."""
+    plan = _read_json(plan_path, "the reel's plan")
+    scenes, marks, lines = review_scenes(plan), marks or {}, lines or {}
+    out.mkdir(parents=True, exist_ok=True)
+    band_font, badge_font = _font(edit_demo.FONT_BOLD, 30), _font(edit_demo.FONT_BOLD, 30)
+    where = [REVIEW_STILLS[1]] if stills == 1 else list(REVIEW_STILLS[:stills]) if stills <= 3 else \
+        [round((k + 1) / (stills + 1), 3) for k in range(stills)]
+    written, rows, used = [], [], set()
+    for n, sc in enumerate(scenes, 1):
+        points = [REVIEW_STILLS[1]] if sc["picture"] else where
+        for k, share in enumerate(points, 1):
+            sid = f"S{n:02d}" + (f"-{k}" if len(points) > 1 else "")
+            label = f"S{n}" + (f"-{k}" if len(points) > 1 else "")
+            t = sc["start"] + (sc["end"] - sc["start"]) * share
+            frame = captions.frame_at(reel, t, f"scale={W}:{H}").convert("RGB")
+            still = Image.new("RGB", (W, H + REVIEW_BAND), (255, 214, 0))
+            still.paste(frame, (0, 0))
+            draw = ImageDraw.Draw(still)
+            for letter, xy in (marks.get(sid) or {}).items():
+                x, y, r = int(xy[0]), int(xy[1]), REVIEW_BADGE
+                draw.ellipse([x - r, y - r, x + r, y + r], fill=(255, 214, 0), outline=(0, 0, 0), width=3)
+                draw.text((x, y + 1), str(letter), font=badge_font, fill=(0, 0, 0), anchor="mm")
+            used.update([sid] if sid in marks else [])
+            draw.text((20, H + REVIEW_BAND // 2), f"{label} / {len(scenes)}   {sc['name']}   "
+                      f"{_clock(sc['start'])}-{_clock(sc['end'])}", font=band_font, fill=(0, 0, 0), anchor="lm")
+            path = out / f"{sid}.png"
+            still.save(path)
+            written.append(str(path))
+        said = " ".join(lines.get(Path(plan["voices"][k]["file"]).stem, "") for k in sc["voices"]).strip()
+        rows.append(f"| S{n} | {sc['name']} | {_clock(sc['start'])}-{_clock(sc['end'])} | "
+                    f"{said.replace('|', '/') or '-'} |  |  |  |  |")
+    for sid in sorted(set(marks) - used):
+        print(f"review: marks for {sid} match no still", file=sys.stderr)
+    notes = [f"# Review notes: {reel.name}", "",
+             "One scene at a time: send its still, wait for \"ok\" or a letter and a remark, write it here, then the next.",
+             "Fix everything at the end, run the checks again and send the new reel.", "",
+             "| Scene | Name | Time | Narration | Where | Feedback | Fix | State |",
+             "|---|---|---|---|---|---|---|---|", *rows, ""]
+    (out / "notes.md").write_text("\n".join(notes))
+    return {"out": str(out), "scenes": len(scenes), "stills": written}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1079,6 +1159,13 @@ def main() -> None:
     s.add_argument("--texts", type=Path, required=True, help='JSON: {"<name of a voice in the plan>": {"caption", "say", "what", "sources"}}')
     s.add_argument("--boxes", type=Path, nargs="+", action="extend", default=[], help="reports of `boxes`")
     s.add_argument("--out", type=Path, required=True, help="folder for index.json, the JPEGs and review.html")
+    r = sub.add_parser("review", help="one still a scene with a band and letter badges, and notes.md, to review scene by scene")
+    r.add_argument("reel", type=Path)
+    r.add_argument("--plan", type=Path, required=True)
+    r.add_argument("--out", type=Path, required=True, help="folder for S01.png ... and notes.md")
+    r.add_argument("--lines", type=Path, help='the written lines: {"<voice file stem>": "<text>"}')
+    r.add_argument("--marks", type=Path, help='letter badges: {"S06-2": {"A": [x, y]}}')
+    r.add_argument("--stills", type=int, default=3, help="stills of a clip scene (default 3)")
     f = sub.add_parser("brief", help="what a take shows, row by row, to write its captions and narration from")
     f.add_argument("take", type=Path, help="the raw take (its camlog and frame text beside it), or any recording")
     f.add_argument("--out", type=Path, required=True, help="folder for brief.json and the stills")
@@ -1089,6 +1176,14 @@ def main() -> None:
     f.add_argument("--rate", type=float, help=f"spoken characters a second (default {BRIEF_RATE:g})")
     f.add_argument("--every", type=float, default=BRIEF_EVERY, help="seconds a row lasts for a recording without a camlog")
     args = ap.parse_args()
+    if args.cmd == "review":
+        if args.stills < 1:
+            ap.error("--stills must be 1 or more")
+        result = review(args.reel, args.plan, args.out, stills=args.stills,
+                        lines=_read_json(args.lines, "the lines file") if args.lines else None,
+                        marks=_read_json(args.marks, "the marks file") if args.marks else None)
+        print(json.dumps({"out": result["out"], "scenes": result["scenes"], "stills": len(result["stills"])}))
+        return
     if args.cmd == "audit":
         plan = args.plan or args.reel.with_suffix(".voice.json")
         try:

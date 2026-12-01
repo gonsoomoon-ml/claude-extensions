@@ -196,21 +196,21 @@ def test_the_readme_states_the_one_new_requirement_and_the_origin():
     assert "2026-11-24" in readme and "check_demo.py" in readme
 
 
-def test_the_version_is_1_7_0_wherever_it_is_written():
+def test_the_version_is_1_8_0_wherever_it_is_written():
     """The version lives in plugin.json only; CHANGELOG.md, the marketplace entry and the README's origin section name the release."""
     plugin = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-    assert plugin["version"] == "1.7.0"
+    assert plugin["version"] == "1.8.0"
     assert "CHANGELOG.md" in plugin["description"] and " adds " not in plugin["description"], "the history lives in CHANGELOG.md, not the description"
     changelog = (PLUGIN / "CHANGELOG.md").read_text()
-    for release in ("1.7.0 (2026-11-28)", "1.6.0 (2026-11-28)", "1.5.0 (2026-11-28)", "1.4.0 (2026-11-24)", "1.3.0 (2026-11-09)", "1.2.0 (2026-11-09)"):
+    for release in ("1.8.0 (2026-12-01)", "1.7.0 (2026-11-28)", "1.6.0 (2026-11-28)", "1.5.0 (2026-11-28)", "1.4.0 (2026-11-24)", "1.3.0 (2026-11-09)", "1.2.0 (2026-11-09)"):
         assert f"## {release}" in changelog, f"CHANGELOG.md has no section for {release}"
     market = json.loads((PLUGIN.parents[1] / ".claude-plugin" / "marketplace.json").read_text())
     entry = next(p for p in market["plugins"] if p["name"] == "demo-video")
-    assert "version" not in entry and entry["description"].rstrip().endswith("1.7.0.")
+    assert "version" not in entry and entry["description"].rstrip().endswith("1.8.0.")
     assert market["metadata"]["version"] == "1.0.0", "the marketplace's own version stays"
-    assert all(old not in entry["description"] for old in ("1.3.0.", "1.4.0.", "1.5.0.", "1.6.0."))
+    assert all(old not in entry["description"] for old in ("1.3.0.", "1.4.0.", "1.5.0.", "1.6.0.", "1.7.0."))
     readme = README_MD.read_text()
-    for line in (r"^- 1\.7\.0 \(2026-11-28", r"^- 1\.6\.0 \(2026-11-28", r"^- 1\.5\.0 \(2026-11-28", r"^- 1\.4\.0 \(2026-11-24"):
+    for line in (r"^- 1\.8\.0 \(2026-12-01", r"^- 1\.7\.0 \(2026-11-28", r"^- 1\.6\.0 \(2026-11-28", r"^- 1\.5\.0 \(2026-11-28", r"^- 1\.4\.0 \(2026-11-24"):
         assert re.search(line, readme, re.M), "the README's origin section names each release"
     assert "version" not in frontmatter(), "the skill's frontmatter carries no version"
 

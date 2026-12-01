@@ -82,7 +82,9 @@ python3 $S/scripts/edit_demo.py reel reel.json --out reel.mp4
 | 음성 | `python3 scripts/edit_demo.py voice lines.json --out voice/` | 줄마다 mp3 하나(Amazon Polly)와 `voice.json`. 바뀌지 않은 줄은 다시 합성하지 않습니다 |
 | 내레이션 릴 | 같은 `reel` 명령, 매니페스트 구간에 `voice`, `voice_at`, `group`, 그림 구간(`image`, `seconds`) | 목소리가 끝날 때까지 구간의 마지막 장면을 붙들어 두고, -16 LUFS로 맞춘 음성 트랙 하나(true peak 상한 때문에 한 번의 이득으로 못 미치면 1.5 LU 안까지)와 `reel.voice.json`(잰 시각) |
 | 검사 | `python3 scripts/check_demo.py` 의 `audit`, `boxes`, `sheet` | 소리와 계획 비교(`audit`), 상자 아래 화면 측정(`boxes`), 목소리마다 한 줄씩 담고 소리까지 넣은 `review.html` 한 파일(`sheet`). 음성이 자막을 거의 그대로 읽는 줄은 `reads_caption`으로 표시합니다 |
-| 자막 검사 | `python3 scripts/check_demo.py captions scripts/<stem>.json --raw raw/<stem>.webm --out captions/<stem>.json` | 자막마다 그 상자 밑에 글이 얼마나 있는지, 화면이 바뀌는지, 포인터나 누른 요소가 있는지를 지금 자리와 반대쪽 자리에서 잽니다. 자막을 옮기지는 않습니다 |
+| 자막 검사 | `python3 scripts/check_demo.py captions scripts/<stem>.json --raw raw/<stem>.webm --out captions/<stem>.json` | 자막마다 그 상자 밑에 글이 얼마나 있는지, 화면이 바뀌는지, 포인터나 누른 요소가 있는지를 지금 자리와 반대쪽 자리에서 잽니다. 자막을 옮기지는 않습니다. 클립을 자를 때도 재서 `<클립>.flags.json`에 남기고(상자 포함), 릴이 경고 수에 셉니다 |
+| 장면별 검토 | `python3 scripts/check_demo.py review reel.mp4 --plan reel.voice.json --out review/ --lines lines.json [--marks marks.json]` | 장면마다 스틸(터미널 장면은 세 장), 아래 노란 띠(장면 번호, 이름, 시각), 위치 글자 배지, 메모 표(`notes.md`). 글을 복사해 붙일 수 없는 사람과 한 장면씩 보고 끝에 한꺼번에 고칠 때 씁니다([references/review.md](skills/recording-demo-videos/references/review.md)) |
+| 단계 그림 | 릴의 `"steps"` 조각 | 시퀀스 그림처럼 한 단계씩 쌓이는 그림 여러 장과 문장 여러 개를 짝지어, 단계마다 그 문장이 끝날 때까지 두고 다음 그림으로 0.25초 동안 녹아들게 넘깁니다 |
 | 음성 자막 파일 | `python3 scripts/edit_demo.py subtitles reel.voice.json --lines lines.json --out reel.srt` | 내레이션을 문장마다 한 칸으로 담은 `.srt`. 릴을 다시 만들지 않고 릴의 계획 파일에서 냅니다 |
 
 카메라는 브라우저 안에서 `body`에 CSS `transform`을 걸어 움직입니다. 녹화된 영상을 나중에 잘라 확대하면 흐려지지만, 페이지 안에서 확대하면 글자가 그 크기로 다시 그려져 2배까지 선명합니다. `--layout 1280x720`도 같은 이유로 `html { zoom }`을 씁니다.
@@ -122,7 +124,7 @@ ttyd -i lo -p 7681 -W bash                       # 또는 docker exec -it <conta
 node scripts/record_demo.mjs --url http://127.0.0.1:7681 --storyboard ./storyboard.mjs --name cli
 ```
 
-스토리보드에서 `scripts/term.mjs` 를 가져다 씁니다(`scripts/terminal.example.mjs` 참고). `openTerminal(page, url, { fontSize: 28, cols: 100 })` 이 xterm 을 DOM 렌더러로 바꾸고(확대해도 선명), 한글 고정폭 글꼴을 지정하고, 글리프 폭을 재서 열 수를 맞추며, TUI 대화 상자가 아래쪽에 그려져도 확대 안에 들어오도록 열 수를 줄입니다. 한글은 `paste()` 로 넣고(키 입력은 한글을 떨굼), `waitFor()`/`waitPrompt()` 로 화면 글을 기다리고, `zoomRows()` 로 두 문구 사이의 줄들을 확대합니다.
+스토리보드에서 `scripts/term.mjs` 를 가져다 씁니다(`scripts/terminal.example.mjs` 참고). `openTerminal(page, url, { fontSize: 28, cols: 100 })` 이 xterm 을 DOM 렌더러로 바꾸고(확대해도 선명), 한글 고정폭 글꼴을 지정하고, 글리프 폭을 재서 열 수를 맞추며, TUI 대화 상자가 아래쪽에 그려져도 확대 안에 들어오도록 열 수를 줄입니다. 한글은 `paste()` 로 넣고(키 입력은 한글을 떨굼), `waitFor()`/`waitPrompt()` 로 화면 글을 기다리고, `zoomRows()` 로 두 문구 사이의 줄들을 확대합니다. 1.8.0: xterm 5(ttyd 1.7.x)에서도 열리고, `lineHeight`와 `padLeft`로 줄 사이와 왼쪽에 여백을 둡니다. `rowBoxes()`는 한 줄에 상자 하나를 옆 줄에 닿지 않게 재 주고, `sideNotes()`는 줄 옆에 번호나 건수를 씁니다. 위쪽 자막이 터미널의 명령 줄을 가리면 스크립트에 `"top_y": 24`를 씁니다.
 
 ## 요구 사항
 
@@ -154,6 +156,7 @@ ln -s "$PWD/claude-extensions/plugins/demo-video/skills/recording-demo-videos" ~
 - [SKILL.md](skills/recording-demo-videos/SKILL.md): 9단계 파이프라인, 터미널 장면, 빠른 참조, 흔한 실수
 - [references/script.md](skills/recording-demo-videos/references/script.md): 인트로 카드, 챕터와 간지, 자막 문장 규칙, 정리 카드, `cards.json` 형식
 - [references/reel-manifest.md](skills/recording-demo-videos/references/reel-manifest.md): 릴 매니페스트 형식, 구간별 `fade_in`/`fade_out`, 단일 스트림 재인코딩, 내레이션 릴의 필드
+- [references/review.md](skills/recording-demo-videos/references/review.md): 사용자와 장면별 검토(스틸과 배지, 메모, 에이전트가 직접 볼 것), 단계 그림과 터미널 줄 상자
 - [references/voice-and-highlight.md](skills/recording-demo-videos/references/voice-and-highlight.md): 강조 상자와 붙든 자막, 녹화에서 쓰기(프레임의 글, `brief`의 줄과 글자 수 기준), `voice`, 내레이션 릴의 일정 규칙, `check_demo.py`의 `audit`, `boxes`, `sheet`, 검사가 못 보는 것
 - [references/pointer.md](skills/recording-demo-videos/references/pointer.md): 포인터와 누르기(`rec.tap`, `rec.hover`, `--no-pointer`), 일반 웹사이트에서의 카메라(긴 페이지, 페이지 안 이동 링크, 다른 페이지로 가는 링크, 새 탭, 대화 상자), 예전 스토리보드를 다시 찍을 때 달라지는 것
 - `scripts/storyboard.example.mjs`: 웹 UI 스토리보드 예시(고정 대기와 이벤트 감지 루프)
@@ -178,3 +181,4 @@ hi-space 의 [hi-aws-skills](https://github.com/hi-space/hi-aws-skills) `plugins
 - 1.5.0 (2026-11-28): 녹화가 프레임의 글을 남기고, 그 글과 스틸로 자막과 내레이션을 쓰는 표(`brief`)를 넣었습니다.
 - 1.6.0 (2026-11-28): 누르는 것이 보이게 포인터와 누름 표시를 넣고, 실제 마우스로 누르게 했습니다.
 - 1.7.0 (2026-11-28): 자막, 음성, 자막 파일의 역할을 정하고, 자막이 가리는 것을 재는 검사와 큰 자막, 음성의 자막 파일을 넣었습니다.
+- 1.8.0 (2026-12-01): 터미널 시연 영상(2분 53초)을 장면별로 검토하며 나온 것: 장면별 검토(`review`), 단계 그림(`"steps"`), 자를 때 남는 표시 파일과 릴 경고, 위쪽 자막 높이(`"top_y"`), 터미널 줄 상자와 옆 글, xterm 5 지원.
