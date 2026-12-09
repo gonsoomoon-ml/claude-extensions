@@ -15,7 +15,9 @@ Writes <outdir>/sNN.png per slide, phone.png and report.json; prints one line pe
 Issue kinds, canvas:  past-right / past-bottom (off the 1280x720 canvas), nowrap-clip (a one-line label clipped),
   past-box-right / past-box-bottom (text outside its nearest bordered or filled box),
   small-text (under 20 px, 18 px in English; the --cite size is exempt), too-many-sizes (over three sizes besides --cite),
-  img-no-alt, img-broken, embed-no-referrer (a YouTube player without referrerpolicy answers "Error 153").
+  img-no-alt, img-broken, embed-no-referrer (a YouTube player without referrerpolicy answers "Error 153"),
+  link-broken (a link to "#5", "#5.2" or "#name" with no such slide number or slide id),
+  oneline-wrapped / oneline-tight (an element marked data-oneline breaks into two lines, or has under 8 px to spare).
 Issue kinds, phone:   phone-not-reading (no reading view), phone-sideways (the page scrolls sideways),
   phone-wide (a block wider than the screen outside a .wide box), phone-small-text (under 14 px outside a .wide box).
 An issue found only with the visitor fonts is printed with [noto]. A player embedded from another site cannot be
@@ -59,6 +61,7 @@ CHECK_JS = r"""
   const rel = r => ({l: r.left - st.left, t: r.top - st.top, r: r.right - st.left, b: r.bottom - st.top});
   const name = e => e.tagName + (e.className ? '.' + String(e.className).split(' ').join('.') : '') + ' "' + (e.textContent || '').trim().slice(0, 40) + '"';
   const cite = parseFloat(cs(document.documentElement).getPropertyValue('--cite')) || 13.3;
+  const scale = st.width / W || 1;
   const out = [], sizes = new Set();
   for (const e of s.querySelectorAll('*')) {
     if (e.tagName === 'svg' || e.closest('svg') || e.tagName === 'TEMPLATE') continue;
@@ -94,6 +97,27 @@ CHECK_JS = r"""
   }
   for (const f of s.querySelectorAll('iframe')) {
     if (/youtube(-nocookie)?\.com\/embed/.test(f.src) && !f.hasAttribute('referrerpolicy')) out.push({kind: 'embed-no-referrer', el: 'IFRAME ' + f.src});
+  }
+  // links inside the deck: "#5", "#5.2" (a slide number and a build step) or "#name" (a slide's id)
+  const all = [...document.querySelectorAll('.slide')], ids = new Set(all.map(x => x.id).filter(Boolean));
+  for (const a of s.querySelectorAll('a[href^="#"]')) {
+    const href = a.getAttribute('href');
+    let target = href.slice(1); try { target = decodeURIComponent(target); } catch (err) {}
+    target = target.replace(/\.\d+$/, '');
+    const ok = /^\d+$/.test(target) ? +target >= 1 && +target <= all.length : ids.has(target);
+    if (!ok) out.push({kind: 'link-broken', el: name(a), href});
+  }
+  // data-oneline: the words must fit on one line with 8 px to spare (the visitor fonts run wider than these)
+  for (const e of s.querySelectorAll('[data-oneline]')) {
+    const c = cs(e); if (c.visibility === 'hidden' || c.display === 'none') continue;
+    const room = e.getBoundingClientRect().width / scale - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)
+                 - parseFloat(c.borderLeftWidth) - parseFloat(c.borderRightWidth);
+    const ws = e.style.whiteSpace; e.style.whiteSpace = 'nowrap';
+    const rg = document.createRange(); rg.selectNodeContents(e);
+    const need = rg.getBoundingClientRect().width / scale;
+    e.style.whiteSpace = ws;
+    if (need > room + 0.5) out.push({kind: 'oneline-wrapped', el: name(e), by: Math.ceil(need - room)});
+    else if (room - need < 8) out.push({kind: 'oneline-tight', el: name(e), spare: Math.floor(room - need)});
   }
   return out;
 }

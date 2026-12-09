@@ -66,8 +66,12 @@
   .slide.active { display: flex; flex-direction: column; }
 
   /* Rail: the deck's frame (문제 · 접근 · 해법 · 적용), top-right of every slide but the cover; the current step bold coral.
-     An optional chip after it names the pillar the slide belongs to. */
+     The engine draws it from data-section (see the script): each step is a link to its first slide. An optional chip
+     after it (<p class="rail"><span class="chip">…</span></p> in the source) names the pillar the slide belongs to. */
   .rail { position: absolute; top: 14px; right: var(--pad-x); font-size: var(--body); color: var(--muted); line-height: 1.5; }
+  .rail nav { display: inline; }
+  .rail a { color: inherit; text-decoration: none; }
+  .rail a:hover, .rail a:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
   .rail b { color: var(--coral); }
   .rail .chip { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--hair); }
   .rail .chip.p1 { color: var(--coral); } .rail .chip.p2 { color: var(--blue); }
@@ -172,6 +176,31 @@
   .defs { margin-top: 10px; color: var(--muted); line-height: 1.45; }
   .defs b { color: var(--text); }
 
+  /* Section head: where a step begins — the step's name large, one line of what it covers, one linked row per slide of the
+     step (name | what that slide says | ▶). A row is <p class="row"><a href="#id">…</a></p> with spaces between its three
+     spans, so each row is one line in content.md and one key in en.json. The name column is --name-w (default 180px). */
+  .sechead { margin-top: 30px; }
+  .sechead .big { font-size: var(--headline); font-weight: 700; line-height: 1.1; }
+  .sechead .sub { margin-top: 14px; font-size: var(--mid); color: var(--muted); line-height: 1.45; }
+  .sechead .list { margin-top: 26px; display: grid; gap: 10px; }
+  .sechead .row a { display: grid; grid-template-columns: var(--name-w, 180px) 1fr auto; align-items: center; gap: 18px; padding: 8px 22px;
+                  border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: var(--radius);
+                  background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--text); text-decoration: none;
+                  font-size: var(--mid); font-weight: 700; line-height: 1.4; }
+  .sechead .row .n, .sechead .row .go { color: var(--blue); }
+  .sechead .row a:hover, .sechead .row a:focus-visible { border-color: var(--blue-line); }
+
+  /* Table: a header row (.h) and cells (.c), shapes not a <table>; the first cell of a row names it (.rh).
+     Columns come from --cols on the element, e.g. --cols: 200px 1fr 190px. Never set grid-template-columns in a class
+     or a style attribute: it outranks the reading view's one-column rule and the table runs off a phone. */
+  .tbl { display: grid; grid-template-columns: var(--cols, 200px 1fr 1fr); gap: 8px; margin-top: 18px; }
+  .tbl .h { padding: 4px 16px; font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--hair); line-height: 1.5; }
+  .tbl .c { padding: 8px 16px; line-height: 1.45; border-radius: 8px; background: color-mix(in srgb, var(--surface) 82%, transparent);
+            border: 1px solid color-mix(in srgb, var(--line) 45%, transparent); }
+  .tbl .c.rh { font-weight: 700; }
+  .tbl .c a { color: var(--blue); font-weight: 700; text-decoration: none; }
+  .tbl .c a:hover, .tbl .c a:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+
   /* Figure slide: an image with translucent overlays that build on click (.ov.p1 coral, .ov.p2 blue), then a key and a legend */
   .fig { position: relative; margin: 10px auto 0; width: 980px; }
   .fig img { display: block; width: 100%; height: auto; border-radius: 6px; }
@@ -237,6 +266,8 @@
   html[lang=en] .steps .cell, html[lang=en] .steps .rl { font-size: 18px; }
   html[lang=en] .gloss .r { grid-template-columns: 200px 290px 1fr; font-size: 18px; }
   html[lang=en] .defs { font-size: 18px; }
+  html[lang=en] .tbl .c, html[lang=en] .tbl .h { font-size: 18px; }
+  html[lang=en] .sechead .row { font-size: 20px; }
 
   /* Reading view (body.read) — keep this block last: it has to win over the layout and English rules above.
      The deck as one scrolling page — what a phone held upright gets, and the 읽기 보기 (R) button.
@@ -256,6 +287,12 @@
   body.read .steps .sh .arr { display: none; }
   body.read .gloss .r { grid-template-columns: 1fr; padding: 8px 12px; }
   body.read .gloss .r.h { display: none; }
+  body.read .tbl { grid-template-columns: 1fr; gap: 6px; }
+  body.read .tbl .h { display: none; }
+  body.read .tbl .c.rh { margin-top: 10px; }
+  body.read .sechead .list { margin-top: 18px; }
+  body.read .sechead .row a { grid-template-columns: 1fr auto; gap: 4px 10px; padding: 8px 12px; }
+  body.read .sechead .row .n { grid-column: 1 / -1; }
   body.read .cover .q { margin: 56px 0; }
   body.read .wide { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 14px; padding-bottom: 6px; }
   body.read .wide > * { --mid: 24px; --body: 20px; --cite: 13.3px; font-size: var(--body); margin-top: 0; zoom: .72; }   /* canvas scale back on, drawn at 72% */
@@ -274,7 +311,7 @@
 </svg>
 <div class="viewport"><div class="frame" id="frame"><div class="stage" id="stage">
   <!-- 0 · Cover: one question in three lines (= the problem). cover.png is a 1280×720 capture of this slide. -->
-  <section class="slide cover" data-title="표지">
+  <section class="slide cover" data-title="표지" data-section="문제">
     <p class="series">기둥 1 이름 · 기둥 2 이름</p>
     <div class="q">
       <h1><span class="c1">질문의 첫 줄은 기둥 1 의 색으로 쓰고,</span><br>
@@ -286,8 +323,7 @@
   </section>
 
   <!-- 1 · Answer: two pillar cards (question ▼ answer) and a bridge chip where they meet. Clicks: card 1 → card 2 → bridge. -->
-  <section class="slide" data-title="답: 두 기둥">
-    <p class="rail">문제 · <b>접근</b> · 해법 · 적용</p>
+  <section class="slide" data-title="답: 두 기둥" data-section="접근">
     <h2>답: <span class="p1">기둥 1 의 답 한 토막</span>, <span class="p2">기둥 2 의 답 한 토막</span></h2>
     <p class="takeaway">결론 한 줄 — 핵심어만 <span class="p1">기둥 1 색</span>, <span class="p2">기둥 2 색</span>으로 칠합니다.</p>
     <div class="cards n2">
@@ -315,9 +351,23 @@
     <template class="notes-src"><li>카드 둘은 같은 모양: 질문(점선 상자) ▼ 답. 상자 이름은 개념도의 이름 그대로 쓰고 새 말을 만들지 않습니다.</li></template>
   </section>
 
-  <!-- 2 · Flow diagram: nodes at absolute coordinates on a 1136-wide canvas, connectors in one SVG, labels above columns. Clicks follow the flow. -->
-  <section class="slide" data-title="흐름 도식">
-    <p class="rail">문제 · 접근 · <b>해법</b> · 적용<span class="chip p2">기둥 2 이름</span></p>
+  <!-- 2 · Section head: where a step begins — its name large, one line of what it covers, one linked row per slide of the step.
+       A row says what its slide says (a sentence with a subject), not only its name. Rows link by slide name (the slide's id). -->
+  <section class="slide" data-title="해법" data-section="해법">
+    <div class="sechead">
+      <div class="big">해법</div>
+      <p class="sub">이 단계가 보여 주는 것 한 줄 — 장 목록보다 답이 먼저</p>
+      <div class="list">
+        <p class="row"><a href="#flow"><span class="n">흐름 도식</span> <span class="t">그 장이 하는 말 한 문장 — 무엇이 무엇을 하는지</span> <span class="go">▶</span></a></p>
+        <p class="row"><a href="#table"><span class="n">표</span> <span class="t">그 장이 하는 말 한 문장 — 이름이 아니라 하는 일</span> <span class="go">▶</span></a></p>
+      </div>
+    </div>
+    <template class="notes-src"><li>단계 머리 장은 단계가 바뀌는 곳에 둡니다. 행은 그 단계의 장으로 가는 링크이고, 장 이름(id)으로 걸어서 앞에 장을 끼워 넣어도 맞습니다.</li></template>
+  </section>
+
+  <!-- 3 · Flow diagram: nodes at absolute coordinates on a 1136-wide canvas, connectors in one SVG, labels above columns. Clicks follow the flow. -->
+  <section class="slide" id="flow" data-title="흐름 도식" data-section="해법">
+    <p class="rail"><span class="chip p2">기둥 2 이름</span></p>
     <h2>흐름 도식: 상자는 절대 좌표, 선은 SVG 한 장</h2>
     <p class="takeaway">결론 한 줄 — 핵심어 <span class="p2">한두 곳</span>만 기둥 색, <b>굵게</b>도 장당 한두 곳.</p>
     <div class="diag" style="height: 470px">
@@ -359,9 +409,23 @@
     <template class="notes-src"><li>좌표는 1280×720 캔버스 기준 px 입니다. 같은 좌표를 pptx 빌드(deck-build)에 그대로 쓸 수 있습니다.</li></template>
   </section>
 
-  <!-- 3 · Step grid: 3 steps × (what you add / what you get), shapes not a table; a closing line on the last click. -->
-  <section class="slide" data-title="도입 순서: 세 단계">
-    <p class="rail">문제 · 접근 · 해법 · <b>적용</b></p>
+  <!-- 4 · Table: a header row and one row per item, shapes not a <table>. Columns: --cols on the element, nothing else.
+       A cell that must stay on one line carries data-oneline: capture.py flags it when it wraps or has under 8 px to spare. -->
+  <section class="slide" id="table" data-title="표: 대상마다 한 행" data-section="해법">
+    <h2>표: 대상마다 <span class="p2">한 행</span></h2>
+    <p class="takeaway">표가 말하는 것을 한 문장으로 — 핵심어 <span class="p2">한 곳</span>만 기둥 색.</p>
+    <div class="tbl" style="--cols: 200px 260px 1fr">
+      <div class="h">대상</div><div class="h">막는 곳</div><div class="h">어떻게</div>
+      <div class="c rh" data-step="1">행 이름</div><div class="c" data-step="1"><b>상자 이름</b></div><div class="c" data-step="1" data-oneline>무엇이 무엇을 하는지 한 줄 — 주어부터</div>
+      <div class="c rh" data-step="1">행 이름</div><div class="c" data-step="1"><b>상자 이름</b></div><div class="c" data-step="1" data-oneline>무엇이 무엇을 하는지 한 줄</div>
+      <div class="c rh" data-step="2">행 이름</div><div class="c" data-step="2"><b>상자 이름</b></div><div class="c" data-step="2" data-oneline>무엇이 무엇을 하는지 한 줄</div>
+      <div class="c rh" data-step="2">행 이름</div><div class="c" data-step="2"><b>상자 이름</b></div><div class="c" data-step="2"><a href="#glossary">용어 장 ▶</a> 칸 안의 장 링크도 이름으로</div>
+    </div>
+    <template class="notes-src"><li>열 폭은 --cols 로만 정합니다. 클래스나 style 로 grid-template-columns 를 주면 폰의 한 열 규칙을 이겨 표가 옆으로 넘칩니다.</li></template>
+  </section>
+
+  <!-- 5 · Step grid: 3 steps × (what you add / what you get), shapes not a table; a closing line on the last click. -->
+  <section class="slide" data-title="도입 순서: 세 단계" data-section="적용">
     <h2>도입 순서: 세 단계</h2>
     <p class="takeaway">1단계 → 2단계 → 3단계. <b>세 단계</b>면 됩니다. 이미 1단계가 있으면 <span class="p1">2단계부터</span>.</p>
     <div class="steps">
@@ -386,9 +450,10 @@
     <template class="refs-src"><li>1. 출처 제목 — https://example.com/source (각주는 이 template 에, 슬라이드 아래 「각주」 칸에 보입니다)</li></template>
   </section>
 
-  <!-- 4 · Appendix glossary: rows as shapes; concept name (pillar color) · product name (muted) · what it does; abbreviations below. -->
-  <section class="slide" data-title="부록 · 용어 한 장">
-    <p class="rail">문제 · 접근 · 해법 · 적용<span class="chip">부록</span></p>
+  <!-- 6 · Appendix glossary: rows as shapes; concept name (pillar color) · product name (muted) · what it does; abbreviations below.
+       No data-section: the rail shows the steps with none in bold, and the chip says where the reader is. -->
+  <section class="slide" id="glossary" data-title="부록 · 용어 한 장">
+    <p class="rail"><span class="chip">부록</span></p>
     <h2>부록 · 용어 한 장: 그림의 상자와 제품</h2>
     <p class="takeaway">왼쪽은 개념 이름, 가운데는 제품 이름 — 둘은 1:1 입니다. 제품은 바꿔 끼울 수 있습니다.</p>
     <div class="gloss">
@@ -495,12 +560,44 @@
   var leaves = [], attrs = [];
   function collect(root, si) {
     if (!root || root.id === 'notes' || root.id === 'refs' || root.id === 'lang') return;
+    if (root.hasAttribute && root.hasAttribute('data-gen')) return;   // drawn by the engine (the rail's steps): translated where it is drawn
     if (root.tagName === 'TEMPLATE') { collect(root.content, si); return; }
     var kids = root.children || [], all = true, k;
     for (k = 0; k < kids.length; k++) if (!INLINE[kids[k].tagName]) { all = false; break; }
     if (all && (root.textContent || '').trim()) { leaves.push({ el: root, ko: root.innerHTML, slide: si }); return; }
     for (k = 0; k < kids.length; k++) collect(kids[k], si);
   }
+  /* ── Rail from data-section: each slide names its step (data-section="해법"); the rail lists the steps in the order they
+     first appear, each a link to its first slide, the slide's own step in bold. Inserting or moving a slide needs no edit.
+     A rail written by hand (words of its own, not only .chip) is left as it is; a .chip in the source stays after the steps.
+     The cover gets none. Step names translate one by one ("해법" → "Solution" in en.json). ── */
+  var sections = [], rails = [];
+  slides.forEach(function (s, k) {
+    var n = s.dataset.section;
+    if (n && !sections.some(function (x) { return x.name === n; })) sections.push({ name: n, at: k });
+  });
+  if (sections.length) slides.forEach(function (s) {
+    if (s.classList.contains('cover')) return;
+    var r = s.querySelector('.rail');
+    if (r && [].some.call(r.childNodes, function (c) {
+      return c.nodeType === 3 ? !!c.textContent.trim() : c.nodeType === 1 && !c.classList.contains('chip');
+    })) return;   // written by hand
+    if (!r) {
+      if (!s.dataset.section) return;
+      r = document.createElement('p'); r.className = 'rail'; s.insertBefore(r, s.firstChild);
+    }
+    var nav = document.createElement('nav'); nav.setAttribute('data-gen', ''); r.insertBefore(nav, r.firstChild);
+    rails.push({ nav: nav, cur: s.dataset.section || '' });
+  });
+  function renderRails() {
+    rails.forEach(function (x) {
+      x.nav.innerHTML = sections.map(function (sec) {
+        var w = tr(sec.name);
+        return '<a href="#' + (sec.at + 1) + '">' + (sec.name === x.cur ? '<b>' + w + '</b>' : w) + '</a>';
+      }).join(' · ');
+    });
+  }
+  renderRails();
   slides.forEach(collect); collect(document.querySelector('.below'), -1);
   attrs.push({ ko: document.title, tag: 'title', slide: -1, set: function (v) { document.title = v; } });
   document.querySelectorAll('.slide img[alt], .slide [aria-label], .below [aria-label]').forEach(function (el) {
@@ -512,6 +609,7 @@
     var en = lang === 'en';
     leaves.forEach(function (x) { x.el.innerHTML = en ? (I18N.text[norm(x.ko)] || x.ko) : x.ko; });
     attrs.forEach(function (a) { a.set(en ? (I18N.text[norm(a.ko)] || a.ko) : a.ko); });
+    renderRails();
     document.documentElement.lang = lang;
     var b = $('lang');
     if (b) { b.querySelector('.l-ko').classList.toggle('cur', !en); b.querySelector('.l-en').classList.toggle('cur', en); }
@@ -598,10 +696,16 @@
     else if (e.key === 'e' || e.key === 'E') toggleLang();
   });
   window.addEventListener('resize', fit);
+  /* #5, #5.2, #table, #table.2: a slide's number or its id, then the build step. A link by id still lands after a slide is
+     inserted before it; the address then shows the number. */
   function fromHash() {
-    var p = location.hash.slice(1).split('.'), n = (parseInt(p[0], 10) || 1) - 1;
-    if (view === 'read') { i = Math.max(0, Math.min(slides.length - 1, n)); slides[i].scrollIntoView(); renderAside(); }
-    else show(n, parseInt(p[1], 10) || 0);
+    var h = location.hash.slice(1), m, n, k;
+    try { h = decodeURIComponent(h); } catch (e) {}
+    m = h.match(/^(.*?)(?:\.(\d+))?$/);
+    if (/^\d+$/.test(m[1])) n = parseInt(m[1], 10) - 1;
+    else { n = 0; for (k = 0; k < slides.length; k++) if (m[1] && slides[k].id === m[1]) { n = k; break; } }
+    if (view === 'read') { i = Math.max(0, Math.min(slides.length - 1, n)); slides[i].scrollIntoView(); renderAside(); writeHash(); }
+    else show(n, parseInt(m[2], 10) || 0);
   }
   window.addEventListener('hashchange', fromHash);
 
@@ -612,6 +716,7 @@
       var out = leaves.map(function (x) { return { slide: x.slide, tag: x.el.tagName, cls: String(x.el.className || ''), key: norm(x.ko) }; });
       attrs.forEach(function (a) { out.push({ slide: a.slide, tag: a.tag, cls: '', key: norm(a.ko) }); });
       slides.forEach(function (s, k) { if (s.dataset.title) out.push({ slide: k, tag: 'data-title', cls: '', key: norm(s.dataset.title) }); });
+      sections.forEach(function (x) { out.push({ slide: x.at, tag: 'data-section', cls: '', key: norm(x.name) }); });
       return out;
     }
   };

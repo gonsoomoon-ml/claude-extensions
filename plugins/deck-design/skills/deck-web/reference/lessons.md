@@ -58,3 +58,26 @@ lessons live in `../../deck-build/reference/korean-deck-notes.md` and apply here
 - **The first deploy creates a public surface, and a tool-approval classifier blocked it from the session.**
   Bucket + distribution were created by the author's hand; re-deploys (upload + invalidate) ran from the session
   afterward with an explicit go. Keep the script idempotent so the second run is routine.
+- **Three slides inserted, links renumbered three times.** The third web deck (19 slides, a proposal, 2026-12-09)
+  grew a slide at a time after review. Every insert shifted the rail on every slide, the links in a table and the
+  rows of two section heads: one scripted pass each time, checked by clicking every link. Slides now carry an `id`
+  and links go by name (`#table`); the rail is drawn from `data-section`; `capture.py` flags `link-broken`.
+- **Being last in the file does not beat a longer selector.** The reading view sits last so that it wins ties, but a
+  table variant `.pgrid.where.svc4` (three classes) outranked `body.read .pgrid` and kept four columns on a phone.
+  The fix that holds for any variant: a layout reads its columns from a variable (`--cols`) and never sets
+  `grid-template-columns` itself, so the reading view's rule is the only one that names the property.
+- **One word wrapped a row.** Table cells meant to be one line were measured by hand (a `nowrap` span, its width
+  over the cell's); adding 스스로 to a sentence pushed it from one line to two, and another cell fit with 3 px to
+  spare. `data-oneline` makes that a check: `oneline-wrapped`, and `oneline-tight` under 8 px.
+- **The live check was a loop written by hand at every publish.** CloudFront takes minutes; each re-deploy was
+  followed by a polling loop around `content.py check <url>`. `--check content.md` waits for the invalidation and
+  runs the comparison once.
+- **A row of spans with no spaces reads as one word.** Section-head rows written as `<a class="row"><span>이름</span>
+  <span>문장</span>` without spaces came out of `content.py` as "전체 구조 1허브 한 곳이 …", and the whole list was one
+  key for English. Rows are now `<p class="row"><a>` with a space between the spans: one line, one key each.
+- **"What is increased?"** A reader stopped at 평소보다 갑자기 늘면 알림 — the verb had no subject. The line became
+  에이전트의 토큰·호출이 자기 평소보다 갑자기 늘면 바로 알립니다; the section-head rows were rewritten the same way, each
+  saying what its slide says. Both are now wording rules in SKILL.md.
+- **"Which AWS service is that box?"** The table of where each call is stopped named the boxes only (에이전트
+  게이트웨이, 도구 게이트웨이); the author asked for the services, and a column with the glossary's pair (AgentCore
+  Gateway, Amazon CloudWatch) went in. A box name in a table now gets its product beside it.

@@ -20,8 +20,8 @@ def test_the_template_passes_in_both_font_conditions_and_on_a_phone(tmp_path, de
     r, report = capture(tmp_path, deck.path)
     assert r.returncode == 0, r.stdout + r.stderr
     assert report["fonts"] == ["installed", "noto"]                          # what the author sees, and what a visitor without Amazon Ember sees
-    assert all(report[str(n)]["issues"] == [] for n in range(1, 6)) and report["phone"]["issues"] == []
-    assert sorted(p.name for p in (tmp_path / "out").glob("*.png")) == ["phone.png", "s01.png", "s02.png", "s03.png", "s04.png", "s05.png"]
+    assert all(report[str(n)]["issues"] == [] for n in range(1, 8)) and report["phone"]["issues"] == []
+    assert sorted(p.name for p in (tmp_path / "out").glob("*.png")) == ["phone.png"] + [f"s{n:02d}.png" for n in range(1, 8)]
 
 
 def test_noember_flag_still_checks_the_visitor_fonts_only(tmp_path, deck):
@@ -71,7 +71,7 @@ def test_a_block_wider_than_the_phone_is_flagged_unless_it_scrolls_in_its_own_bo
     r, report = capture(tmp_path, path, "--fonts", "installed")
     phone = report["phone"]["issues"]
     assert r.returncode == 1 and any(x["kind"] == "phone-wide" and "고정 폭 상자" in x["el"] for x in phone)
-    assert all(report[str(n)]["issues"] == [] for n in range(1, 6))          # nothing wrong on the canvas itself
+    assert all(report[str(n)]["issues"] == [] for n in range(1, 8))          # nothing wrong on the canvas itself
 
 
 def test_a_deck_without_a_reading_view_fails_the_phone_pass(tmp_path, deck):

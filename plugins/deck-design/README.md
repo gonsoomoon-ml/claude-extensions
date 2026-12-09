@@ -42,6 +42,8 @@ A third deck — 13 slides as one HTML page, Korean with an English toggle, publ
 
 A second web deck — 11 slides for a customer, read on a phone (2026-11) — added deck-web 0.8.0: the reading view, tap and swipe, publishing without notes, the phone and visitor-font checks, and the words file.
 
+A third web deck — 19 slides of a proposal that grew a slide at a time after review (2026-12) — added deck-web 0.9.0: links by slide name and a rail drawn from each slide's step (no renumbering when a slide is inserted), a section head and a table layout whose columns cannot break the phone view, `link-broken` and `data-oneline` checks, `--check content.md` after a deploy, and two wording rules (a verb of change names its subject; a box in a table gets its product).
+
 A fourth deck — 39 slides answering a customer's architecture questions, built on a one-slide AWS template and then on the presenter's hand-edited copy (2026-11) — added the [written-answer lessons](skills/deck-mindset/lessons.md#written-answer-decks): who reads the deck sets the text budget, a sentence moved from the notes is a new claim to check, a template slide reused once per section, and how to upgrade a deck the presenter has edited.
 
 ## Quick start
@@ -96,7 +98,8 @@ cp skills/deck-web/templates/deck.html web/index.html          # 1. fill the sli
 python3 skills/deck-web/scripts/content.py check web/index.html content.md   # 2. the deck still says the agreed words
 python3 skills/deck-web/scripts/capture.py web/index.html out/  # 3. render + checks (two font conditions, a phone), look at out/sNN.png
 cp out/s01.png web/cover.png                                    # 4. thumbnail = cover
-bash skills/deck-web/scripts/deploy-s3-cloudfront.sh my-deck web   # 5. public URL (first run: by hand; --without-notes keeps notes private)
+bash skills/deck-web/scripts/deploy-s3-cloudfront.sh my-deck web --check content.md   # 5. public URL, then the live page vs content.md
+#    (first run: by hand; --without-notes keeps notes private)
 ```
 
 ### Use both together (recommended for new decks)
