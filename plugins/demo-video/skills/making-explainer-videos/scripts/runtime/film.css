@@ -1,0 +1,26 @@
+/* Colors of a film. film.json can set its own: "colors": {"accent": "#0b7285"}. Give every color one meaning and keep it through the whole film. */
+:root {
+  --bg: #f7f7f5; --card: #ffffff; --ink: #16181d; --ink-2: #3a3f4a; --line: #c9ccd4; --grey: #e3e5ea; --mid: #7a8090;
+  --accent: #3b3a98; --accent-fill: #e8e8f7; --yellow: #f3bd0c; --yellow-fill: #fdf3cf; --red: #c9342b;
+  --font: "Film", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { width: 1920px; height: 1080px; background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision }
+canvas#under, svg#film { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px }
+svg text { font-family: var(--font); fill: var(--ink); white-space: pre }
+g.item { transform-box: fill-box; transform-origin: center }
+
+/* words */
+.bold { font-weight: 700 }
+.t-soft { fill: var(--ink-2) } .t-accent { fill: var(--accent) } .t-white { fill: var(--card) } .t-red { fill: var(--red) }
+/* surfaces */
+.card { fill: var(--card); stroke: var(--line); stroke-width: 3 }
+.box-accent { fill: var(--accent-fill); stroke: var(--accent); stroke-width: 4 }
+.box-yellow { fill: var(--yellow-fill); stroke: var(--yellow); stroke-width: 4 }
+.white { fill: var(--card) } .ink { fill: var(--ink) } .grey { fill: var(--grey) } .mid { fill: var(--mid) } .bg { fill: var(--bg) }
+.accent { fill: var(--accent) } .yellow { fill: var(--yellow) } .red { fill: var(--red) }
+/* lines */
+.pin { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round }
+.line, .line-accent, .line-grey, .line-red { fill: none; stroke-linecap: round; stroke-linejoin: round }
+.line { stroke: var(--ink); stroke-width: 4 } .line-accent { stroke: var(--accent); stroke-width: 7 }
+.line-grey { stroke: var(--line); stroke-width: 3 } .line-red { stroke: var(--red); stroke-width: 7 }

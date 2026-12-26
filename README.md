@@ -1,6 +1,6 @@
 # claude-extensions
 
-Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. 슬라이드 덱, 포스팅용 인포그래픽, 블로그 글, 데모 영상, 클라우드 구성도를 만드는 플러그인과 응답 형식을 정하는 플러그인이 들어 있습니다.
+Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. 슬라이드 덱, 포스팅용 인포그래픽, 블로그 글, 데모 영상과 설명 영상, 3D 장면, 클라우드 구성도를 만드는 플러그인과 응답 형식을 정하는 플러그인이 들어 있습니다.
 
 ## 플러그인
 
@@ -9,7 +9,7 @@ Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. �
 | [deck-design](plugins/deck-design/README.md) | 발표용 슬라이드 덱. 디자인 규칙, .pptx 빌드, 링크로 여는 웹 덱, critic agent 검토 | 스킬 4개: deck-mindset · deck-build · deck-web · deck-agent-team |
 | [infographic-design](plugins/infographic-design/README.md) | LinkedIn·피드 포스팅에 붙이는 인포그래픽 PNG 1장 | 스킬 2개: infographic-mindset · infographic-build |
 | [blog-design](plugins/blog-design/README.md) | 블로그 글. 구성과 문장 규칙, Markdown 을 웹 페이지로, 검사, GitHub Pages 게시 | 스킬 2개: blog-mindset · blog-build |
-| [demo-video](plugins/demo-video/README.md) | 웹 UI와 터미널 CLI 데모 영상, 자막, 하이라이트 릴 | 스킬 1개: recording-demo-videos |
+| [demo-video](plugins/demo-video/README.md) | 웹 UI와 터미널 CLI 데모 영상, 자막, 하이라이트 릴. 직접 녹음한 목소리와 그림으로 만드는 설명 영상. 영상이나 글에 넣는 3D 장면 | 스킬 3개: recording-demo-videos · making-explainer-videos · building-3d-scenes |
 | [cloud-diagram](plugins/cloud-diagram/README.md) | 문서·슬라이드에 넣는 클라우드 구성도 SVG/PNG. 지금은 AWS(공식 아이콘, Amazon Ember) | 스킬 1개: aws-diagram · 명령 3개: import-drawio · import-mermaid · export-diagram |
 | [concise-response](plugins/concise-response/README.md) | 모든 세션에서 요약 먼저, 한국어로 응답 | SessionStart hook |
 
@@ -35,9 +35,9 @@ Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. �
 | 도구 | 설치 |
 |------|------|
 | Google Antigravity | `agy plugin install https://github.com/gonsoomoon-ml/claude-extensions/tree/main/plugins/blog-design` (마지막 이름을 원하는 플러그인으로 바꿉니다) |
-| OpenAI Codex | 이 저장소를 내려받아 `plugins/<이름>/skills/` 안의 폴더를 `~/.agents/skills/` 에 복사합니다([Codex 문서](https://learn.chatgpt.com/docs/build-skills)). 요청에 `$blog-mindset` 처럼 `$` 와 스킬 이름을 적으면 그 스킬을 씁니다 |
+| OpenAI Codex | 이 저장소를 내려받아 `plugins/<이름>/skills/` 안의 폴더를 `~/.agents/skills/` 에 복사합니다([Codex 문서](https://learn.chatgpt.com/docs/build-skills)). 요청에 `$building-3d-scenes` 처럼 `$` 와 스킬 이름을 적으면 그 스킬을 씁니다 |
 
-`blog-design` 은 Claude 와 Gemini 모델로 시험했습니다([결과](plugins/blog-design/README.md#ai-모델마다-따로-만들지-않은-이유)). 나머지 스킬은 다른 도구로 시험하지 않았습니다. `concise-response` 는 Claude Code 의 hook 이라 다른 도구에서는 쓸 수 없습니다.
+`blog-design` 은 Claude 와 Gemini 모델로 시험했습니다([결과](plugins/blog-design/README.md#ai-모델마다-따로-만들지-않은-이유)). `demo-video` 의 설명 영상 스킬과 3D 스킬은 Claude, Gemini, GPT 모델로 시험했고, GPT 모델은 Codex 에서 돌렸습니다(결과: [설명 영상](plugins/demo-video/skills/making-explainer-videos/lessons.md), [3D 장면](plugins/demo-video/skills/building-3d-scenes/lessons.md)). 나머지 스킬은 다른 도구로 시험하지 않았습니다. `concise-response` 는 Claude Code 의 hook 이라 다른 도구에서는 쓸 수 없습니다.
 
 ## 단독 스킬
 
