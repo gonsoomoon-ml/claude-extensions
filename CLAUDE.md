@@ -13,7 +13,7 @@ A Claude Code plugin marketplace (`gonsoomoon-extensions`, GitHub `gonsoomoon-ml
 
 ## Commands
 
-Only `demo-video` has a test suite (pytest, about 45 s; uses `ffmpeg`, `node` and Pillow):
+`demo-video` has the largest test suite (pytest, about 45 s; uses `ffmpeg`, `node` and Pillow):
 
 ```bash
 cd plugins/demo-video
@@ -22,15 +22,23 @@ python3 -m pytest tests/test_skill_md.py::test_skill_is_lean -q   # one test
 PLAYWRIGHT_ROOT=<dir with node_modules/playwright> python3 -m pytest tests -q   # also runs the recording smoke test (skipped otherwise)
 ```
 
+`blog-design` has one too (pytest, about 30 s; the page tests in `tests/test_browser.py` are skipped without Python's `playwright`):
+
+```bash
+cd plugins/blog-design && python3 -m pytest tests -q
+```
+
+`cloud-diagram` and `deck-design` keep their tests in their own `tests/` folders.
+
 Manifests and the hook, from the repo root:
 
 ```bash
 claude plugin validate .                 # marketplace.json
-claude plugin validate plugins/<name>    # one plugin; all four report a missing-icon warning, which does not fail it
+claude plugin validate plugins/<name>    # one plugin; a missing-icon warning does not fail it
 bash plugins/concise-response/hooks-handlers/session-start.sh | python3 -m json.tool   # hook output must stay valid JSON
 ```
 
-The other plugins have no tests. Their smoke test is the bundled checker run on the bundled example; send output to a directory outside the repo (`<tmp>`), or to an `out/` folder that is git-ignored.
+The smoke test of `infographic-design` and `deck-design` is the bundled checker run on the bundled example; send output to a directory outside the repo (`<tmp>`), or to an `out/` folder that is git-ignored.
 
 ```bash
 # infographic-design, from plugins/infographic-design/skills/infographic-build
@@ -52,7 +60,7 @@ Tools these scripts expect: `python3` (not `python3 -I`, which hides user site-p
 
 ## How the plugins are put together
 
-- **Mindset / build split.** A *mindset* skill is markdown only (what a good slide or image is). A *build* skill holds the tokens, templates and scripts that produce the file and check it. `deck-design`: `deck-mindset` → `deck-build` (.pptx) or `deck-web` (one HTML file) → `deck-agent-team` (review). `infographic-design`: `infographic-mindset` → `infographic-build`. Sibling skills link to each other by relative path (`../deck-build/SKILL.md`, `../deck-mindset/profiles/light/format_light.py`), so moving or renaming a skill folder breaks its siblings.
+- **Mindset / build split.** A *mindset* skill is markdown only (what a good slide or image is). A *build* skill holds the tokens, templates and scripts that produce the file and check it. `deck-design`: `deck-mindset` → `deck-build` (.pptx) or `deck-web` (one HTML file) → `deck-agent-team` (review). `infographic-design`: `infographic-mindset` → `infographic-build`. `blog-design`: `blog-mindset` → `blog-build`. Sibling skills link to each other by relative path (`../deck-build/SKILL.md`, `../deck-mindset/profiles/light/format_light.py`), so moving or renaming a skill folder breaks its siblings.
 - **Tokens are defined once per build path and never written as literals in slide or page code.** `deck-build/scripts/style.js` (pptxgenjs), `deck-mindset/profiles/aurora-black/format_aurora.py` and `profiles/light/format_light.py` (python-pptx), `:root` in `deck-web/templates/deck.html`, `infographic-build/templates/tokens.css`. The deck type scale (40 / 30 / 24 / 18 / 15 pt + 10 pt cite, 15 pt floor) is written out separately in `style.js`, in `format_light.py` and, as px, in `deck.html`; `format_aurora.py` holds only 30 / 18 / 15 + 10. A change to the scale has to be made in each file.
 - **Every pipeline has the same shape:** lock the words → build from a script or template → run the checker → look at the render. `check_slides()` (light profile), `capture.py` and `lint.py` fail on overflow, size or color violations. `qa.py` only renders each slide for a person to look at; its file validation runs when the Anthropic `pptx` skill is installed and is skipped otherwise. The infographic-build and deck-web SKILL.md files list what their checker cannot see (a detached arrowhead, overlapping boxes, a word the reader cannot place).
 - **`deck-agent-team/orchestrator.py` makes no LLM calls, by design.** It renders, extracts text, writes `handoff.json` + `RUN.md` and applies `[x]`-marked patches. The parent Claude Code session dispatches the critics in `prompts/` and runs the synthesizer. Critic B depends on the mockup-md contract in the SKILL.md (`extractors/mockup_parser.py`); `schemas/issue.py` is the shared issue shape.
@@ -61,7 +69,7 @@ Tools these scripts expect: `python3` (not `python3 -I`, which hides user site-p
 
 ## Conventions
 
-**Rules come from shipped work.** A rule enters a skill after a real deck, post or video showed the need for it. Record it first as a dated lesson that names that artifact (`deck-mindset/lessons.md`, `deck-web/reference/lessons.md`, `infographic-mindset/lessons.md`, `infographic-build/reference/defects.md`), then promote the headline into SKILL.md and add the artifact to the plugin README's Origin / 기원 section.
+**Rules come from shipped work.** A rule enters a skill after a real deck, post or video showed the need for it. Record it first as a dated lesson that names that artifact (`deck-mindset/lessons.md`, `deck-web/reference/lessons.md`, `infographic-mindset/lessons.md`, `infographic-build/reference/defects.md`, `blog-mindset/lessons.md`), then promote the headline into SKILL.md and add the artifact to the plugin README's Origin / 기원 section.
 
 **A plugin's description is duplicated in up to four places:** `plugin.json`, its `marketplace.json` entry (plus the `metadata.description` sentence), the plugin `README.md`, and the SKILL.md frontmatter of each skill it has. They embed counts ("four skills", "템플릿 4종", "four HTML/SVG templates", "5 named layouts + 8 card families"), so after adding a skill, template, scheme or defect row, grep for the old count. demo-video's marketplace entry ends with its version number; its `plugin.json` description carries no version history (that lives in `CHANGELOG.md`).
 

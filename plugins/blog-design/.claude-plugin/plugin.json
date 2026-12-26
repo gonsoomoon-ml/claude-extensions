@@ -1,0 +1,21 @@
+{
+  "name": "blog-design",
+  "description": "Write a blog post that a busy reader can act on, and put it online as one web page. blog-mindset: one problem, the answer at the top, one running example, terms explained once, sources from this year, claims no wider than their evidence, a section-by-section review with the author. blog-build: scripts that number the sources like a paper, check the words, draw the link preview picture, build the page from Markdown and check it at eleven screen widths, plus a guide to GitHub Pages. Use when planning, writing, reviewing, building, publishing or correcting a blog post or article in Korean or English. The skills follow the open Agent Skills format and were tried with Claude and Gemini models. Korean triggers: 블로그 써줘, 블로그 초안, 글 구성 잡아줘, 글 검토해줘, 기술 블로그, 블로그 HTML로 만들어줘, 블로그 게시해줘, GitHub Pages에 올려줘, 참고 문헌 번호 매겨줘.",
+  "version": "0.1.0",
+  "author": {
+    "name": "gonsoomoon-ml"
+  },
+  "homepage": "https://github.com/gonsoomoon-ml/claude-extensions",
+  "license": "MIT",
+  "keywords": [
+    "blog",
+    "writing",
+    "article",
+    "markdown",
+    "html",
+    "github-pages",
+    "references",
+    "agent-skills",
+    "korean"
+  ]
+}

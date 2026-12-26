@@ -4,7 +4,7 @@
     "name": "gonsoomoon-ml"
   },
   "metadata": {
-    "description": "Plugins from gonsoomoon-ml/claude-extensions: deck-design (slide deck design and build), concise-response (summary-first responses), infographic-design (one feed-post infographic that survives blurring and reposting: design schemes, tokens, templates, render and lint), demo-video (narrated demo / LinkedIn videos of a web UI: story script, Playwright recording with an in-page camera, captions, cards and a highlight reel; fork of hi-space/hi-aws-skills demo-video-recorder) and cloud-diagram (finished cloud diagram images for docs and slides, AWS today; fork of hi-space/hi-aws-skills aws-diagram-design).",
+    "description": "Plugins from gonsoomoon-ml/claude-extensions: deck-design (slide deck design and build), concise-response (summary-first responses), infographic-design (one feed-post infographic that survives blurring and reposting: design schemes, tokens, templates, render and lint), blog-design (a blog post from outline to a published web page: writing rules, a page builder and checks), demo-video (narrated demo / LinkedIn videos of a web UI: story script, Playwright recording with an in-page camera, captions, cards and a highlight reel; fork of hi-space/hi-aws-skills demo-video-recorder) and cloud-diagram (finished cloud diagram images for docs and slides, AWS today; fork of hi-space/hi-aws-skills aws-diagram-design).",
     "version": "1.0.0"
   },
   "plugins": [
@@ -22,6 +22,11 @@
       "name": "infographic-design",
       "source": "./plugins/infographic-design",
       "description": "Make one infographic image for a LinkedIn or feed post: infographic-mindset (three tests, a line-by-line wording read, canvas and type fixed by the feed, one accent, four design schemes taken from finished post images, how the image and the post body divide the work) and infographic-build (tokens.css + base.css, four HTML/SVG templates, render.py for Chromium PNG + text/layout report + per-band PNGs + reading-order outline, lint.py for overflow, text budget, 16px floor, light small text, text contrast, labels inside their boxes, one accent, no literal hex, alt text, band gap and short last lines, a phone-size preview, and a defects table)."
+    },
+    {
+      "name": "blog-design",
+      "source": "./plugins/blog-design",
+      "description": "Write a blog post that a busy reader can act on and put it online as one web page: blog-mindset (one problem, the answer at the top, one running example, terms explained once, sources from this year, claims no wider than their evidence, a section-by-section review with the author) and blog-build (scripts that number the sources like a paper, check the words, draw the link preview picture, build the page from Markdown with light and dark colors and tables that become cards on a phone, check it at eleven screen widths, and a guide to publishing on GitHub Pages). One skill text for all tools, tried with Claude and Gemini models."
     },
     {
       "name": "demo-video",
