@@ -1,0 +1,24 @@
+{
+  "name": "talking-character-video",
+  "description": "Turn one image into a 3D film of about 8 to 30 seconds in which its characters talk with people's own recordings. What the image shows, place, light, people, animals and things, is built with Blender; one still is laid beside the image before anything moves; then each character speaks with the recording of its own person. The mouth follows every syllable, sixteen gestures start at spoken words, characters hold hands or carry things, letters appear as they are said. A kit has people with hair and clothes, figures on two and four legs, houses, streets, snow, cloth and light; scripts put the camera where the image was seen from, compare image and film, time the voices, check the scene, draw it and join the film. For a quick film without an image, a robot, five soft-toy animals and five places are ready-made. The skill follows the open Agent Skills format. Korean triggers: 이미지로 3D 영상, 말하는 캐릭터 영상, 캐릭터 영상, 3D 캐릭터가 말하는 영상, 새해 인사 영상, 감사 영상, 초대 영상, 축하 영상, 생일 영상, 내 목소리로 인사 영상, 마스코트가 말하게 해줘, 로봇이 인사하는 영상.",
+  "version": "0.1.0",
+  "author": {
+    "name": "gonsoomoon-ml"
+  },
+  "homepage": "https://github.com/gonsoomoon-ml/claude-extensions",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "3d",
+    "image-to-3d",
+    "character",
+    "lip-sync",
+    "voice",
+    "greeting",
+    "invitation",
+    "blender",
+    "mascot",
+    "agent-skills",
+    "korean"
+  ]
+}

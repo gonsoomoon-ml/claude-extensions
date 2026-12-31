@@ -206,6 +206,8 @@ Python 3.9 이상, `ffmpeg`, Chrome이 필요하고, 파이썬 꾸러미는 `pyt
 
 설명 영상 스킬과 나눈 이유는 Blender가 큰 프로그램이고, 평면 그림만 쓰는 영상에는 필요 없기 때문입니다. 직접 돌려 본 것은 macOS이고, 리눅스와 윈도우에서는 아직 돌려 보지 않았습니다.
 
+이미지 한 장을 3D로 만들고 그 안의 캐릭터가 녹음한 목소리로 말하는 8~30초 인사, 초대, 감사 영상은 [talking-character-video](../talking-character-video/README.md) 플러그인이 만듭니다.
+
 ## 설치
 
 ```

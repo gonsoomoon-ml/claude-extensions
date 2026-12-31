@@ -1,6 +1,6 @@
 # claude-extensions
 
-Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. 슬라이드 덱, 포스팅용 인포그래픽, 블로그 글, 데모 영상과 설명 영상, 3D 장면, 클라우드 구성도를 만드는 플러그인과 응답 형식을 정하는 플러그인이 들어 있습니다.
+Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. 슬라이드 덱, 포스팅용 인포그래픽, 블로그 글, 데모 영상과 설명 영상, 3D 장면, 말하는 3D 캐릭터 영상, 클라우드 구성도를 만드는 플러그인과 응답 형식을 정하는 플러그인이 들어 있습니다.
 
 ## 플러그인
 
@@ -10,6 +10,7 @@ Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. �
 | [infographic-design](plugins/infographic-design/README.md) | LinkedIn·피드 포스팅에 붙이는 인포그래픽 PNG 1장 | 스킬 2개: infographic-mindset · infographic-build |
 | [blog-design](plugins/blog-design/README.md) | 블로그 글. 구성과 문장 규칙, Markdown 을 웹 페이지로, 검사, GitHub Pages 게시 | 스킬 2개: blog-mindset · blog-build |
 | [demo-video](plugins/demo-video/README.md) | 웹 UI와 터미널 CLI 데모 영상, 자막, 하이라이트 릴. 직접 녹음한 목소리와 그림으로 만드는 설명 영상. 영상이나 글에 넣는 3D 장면 | 스킬 3개: recording-demo-videos · making-explainer-videos · building-3d-scenes |
+| [talking-character-video](plugins/talking-character-video/README.md) | 이미지 한 장과 사람별 녹음으로 만드는 8~30초 3D 영상. 이미지 속 캐릭터가 새해 인사, 초대, 감사를 말함 | 스킬 1개: making-characters-talk |
 | [cloud-diagram](plugins/cloud-diagram/README.md) | 문서·슬라이드에 넣는 클라우드 구성도 SVG/PNG. 지금은 AWS(공식 아이콘, Amazon Ember) | 스킬 1개: aws-diagram · 명령 3개: import-drawio · import-mermaid · export-diagram |
 | [concise-response](plugins/concise-response/README.md) | 모든 세션에서 요약 먼저, 한국어로 응답 | SessionStart hook |
 
@@ -23,6 +24,7 @@ Claude Code 플러그인 마켓플레이스(`gonsoomoon-extensions`)입니다. �
 /plugin install infographic-design@gonsoomoon-extensions
 /plugin install blog-design@gonsoomoon-extensions
 /plugin install demo-video@gonsoomoon-extensions
+/plugin install talking-character-video@gonsoomoon-extensions
 /plugin install cloud-diagram@gonsoomoon-extensions
 /plugin install concise-response@gonsoomoon-extensions
 /reload-plugins

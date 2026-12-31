@@ -1,0 +1,8 @@
+**/out/
+__pycache__/
+skills/making-characters-talk/examples/*/voice.wav
+skills/making-characters-talk/examples/*/voice.json
+skills/making-characters-talk/examples/people/*.wav
+skills/making-characters-talk/examples/people/*.json
+skills/making-characters-talk/examples/*/film.mp4
+skills/making-characters-talk/examples/*/cover.jpg
